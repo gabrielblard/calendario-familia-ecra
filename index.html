@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Calendário da Família</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="vista"></div>
+<div id="shell">
+  <div id="nav" class="nav" role="group" aria-label="Vista">
+    <button type="button" id="b-A" tabindex="0">A</button><button type="button" id="b-B" tabindex="0">B</button><button type="button" id="b-C" tabindex="0">C</button>
+  </div>
+  <div id="estado" class="estado" role="status"></div>
+</div>
+<script src="core.js"></script>
+<script src="render.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+<script>App.start();</script>
+</body>
+</html>
