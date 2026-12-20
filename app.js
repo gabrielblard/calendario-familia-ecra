@@ -1,7 +1,7 @@
 var App = App || {};
 
 (function () {
-  var VISTAS = ['A', 'B', 'C'];
+  var VISTAS = ['A', 'M', 'B', 'C']; // Semana, Mês, Hoje, Pessoas (button order)
   var KEY_CACHE = 'calendario.cache';
   var KEY_VISTA = 'calendario.vista';
   var REFRESH_MS = 5 * 60 * 1000;
@@ -138,7 +138,7 @@ var App = App || {};
         el('nav').style.display = 'none';
         return;
       }
-      var renderers = { A: Ecra.renderA, B: Ecra.renderB, C: Ecra.renderC };
+      var renderers = { A: Ecra.renderA, M: Ecra.renderM, B: Ecra.renderB, C: Ecra.renderC };
       var t = now();
       el('vista').innerHTML = renderers[vista](cache ? cache.feed : null, t);
       el('estado').innerHTML = Ecra.escape(statusLine(cache ? new win.Date(cache.time) : null, ok, t));
@@ -196,7 +196,7 @@ var App = App || {};
       return null;
     }
 
-    // TV remotes: arrows move focus between A/B/C (cycling), Enter / OK selects.
+    // TV remotes: arrows move focus between the view buttons (cycling), Enter / OK selects.
     doc.addEventListener('keydown', function (e) {
       if (invalido) return;
       var k = e.key, c = e.keyCode;
