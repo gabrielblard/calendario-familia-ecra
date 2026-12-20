@@ -9,11 +9,9 @@ var Ecra = Ecra || {};
   var FLAGS = { teste: 'TESTE', consulta: 'CONSULTA' };
   // Visible items per B Hoje/Amanhã panel, A all-day row, M day cell, B next-2-weeks panel.
   var MAX_COLUNA = 7, MAX_DIA_INTEIRO = 2, MAX_MES = 3;
-  // B "Próximas 2 semanas" height budget in chip rows, worst case one chip per row: day group 0.4,
-  // "+N" 0.9 (measured at 16:9 and 16:10).
-  var ORCAMENTO_B = 15, PD_CUSTO = 0.4, MAIS_B_CUSTO = 0.9;
-  // C column height budget, in one-line cards (measured at 16:9 and 16:10; see styles.css .vista-c).
-  var ORCAMENTO_C = 13.5, DL_CUSTO = 0.6, MAIS_CUSTO = 0.8, MAX_DIAS_C = 60;
+  // Fit lists (B "Próximas 2 semanas", C columns) emit up to MAX_FIT items; the page's fit pass
+  // (App.ajustar) then hides what does not fit the box. C looks at most MAX_DIAS_C days ahead.
+  var MAX_FIT = 60, MAX_DIAS_C = 60;
   // A time grid: default hours, minimum drawn duration, default duration, overlap lanes.
   var H_INI = 8, H_FIM = 21, MIN_VISIVEL = 45, DURACAO = 60, LANES = 3, LANE_PCT = 24;
   // A block shorter than this share of the hour span has room for ~1 line: no wrapping ("curto").
@@ -125,17 +123,11 @@ var Ecra = Ecra || {};
   }
   function proprio(e) { return e; }
 
-  // cap() for day-grouped lists ({e, k, …} in day order): the most items whose height fits the
-  // budget, counting 1 per item, porDia per day shown and porMais for the "+N".
-  function capOrcamento(items, orcamento, porDia, porMais) {
-    var c = { shown: items, resto: 0 };
-    for (var max = items.length; max >= 0; max--) {
-      c = cap(items, max, function (it) { return it.e; });
-      var dias = 0;
-      for (var i = 0; i < c.shown.length; i++) if (!i || c.shown[i - 1].k !== c.shown[i].k) dias++;
-      if (c.shown.length + dias * porDia + (c.resto ? porMais : 0) <= orcamento) break;
-    }
-    return c;
+  // Fit-list markup: items .fit-i in day groups .fit-g inside a box .fit, ending with this "+N"
+  // (the count beyond MAX_FIT; the fit pass adds what it hides and shows/hides it).
+  function capFit(items) { return cap(items, MAX_FIT, function (it) { return it.e; }); }
+  function fitMais(n) {
+    return '<div class="mais fit-m" data-n="' + n + '"' + (n ? '' : ' style="display:none"') + '>+' + n + '</div>';
   }
   function maisHtml(n) { return n ? '<div class="mais">+' + n + '</div>' : ''; }
 
@@ -307,15 +299,22 @@ var Ecra = Ecra || {};
       for (var g = 0; g < 7; g++) {
         var d = addDays(seg, w * 7 + g), k = dayKey(d), evs = onDay(list, k);
         var c = evs.length > MAX_MES ? cap(evs, MAX_MES - 1, proprio) : { shown: evs, resto: 0 };
-        html += '<div class="cell' + (k < hoje ? ' past' : k === hoje ? ' today' : '') + '"><div class="n"><b>' +
+        html += '<div class="cell' + (k < hoje ? ' past' : k === hoje ? ' today' : '') + (evs.length ? ' fit' : '') +
+          '"><div class="n"><b>' +
           d.getDate() + '</b>' + (d.getDate() === 1 ? ' ' + MESES_CURTOS[d.getMonth()] : '') + '</div>';
         for (var i = 0; i < c.shown.length; i++) {
           var e = c.shown[i];
-          html += '<div class="mc ' + personClass(e.pessoa) + (prioritario(e) ? ' prio' : '') + '">' +
+          html += '<div class="mc ' + personClass(e.pessoa) + (prioritario(e) ? ' prio' : '') + ' fit-i">' +
             (isTimed(e) && startDay(e) === k ? '<span class="h">' + escape(String(e.inicio).slice(11, 16)) + '</span> ' : '') +
             escape(e.titulo) + '</div>';
         }
-        html += (c.resto ? '<div class="more">+' + c.resto + ' mais</div>' : '') + '</div>';
+        // A fit box too: the caps above already fit; the page only hides more if a cell overflows
+        // (e.g. a browser minimum font size).
+        if (evs.length) {
+          html += '<div class="more fit-m" data-n="' + c.resto + '" data-s=" mais"' +
+            (c.resto ? '' : ' style="display:none"') + '>+' + c.resto + ' mais</div>';
+        }
+        html += '</div>';
       }
       html += '</div>';
     }
@@ -345,19 +344,19 @@ var Ecra = Ecra || {};
       }
     }
     if (!items.length) return vazio('Nada marcado');
-    var c = capOrcamento(items, ORCAMENTO_B, PD_CUSTO, MAIS_B_CUSTO), html = '';
+    var c = capFit(items), html = '';
     for (i = 0; i < c.shown.length; i++) {
       var it = c.shown[i], e = it.e;
       if (!i || c.shown[i - 1].k !== it.k) {
         if (i) html += '</div></div>';
-        html += '<div class="pd"><div class="pd-l">' + DIAS_CURTOS[it.d.getDay()] + ' ' + it.d.getDate() +
+        html += '<div class="pd fit-g"><div class="pd-l">' + DIAS_CURTOS[it.d.getDay()] + ' ' + it.d.getDate() +
           (it.d.getMonth() !== now.getMonth() ? ' ' + MESES_CURTOS[it.d.getMonth()] : '') + '</div><div class="pd-e">';
       }
-      html += '<div class="ev ' + personClass(e.pessoa) + (flagOf(e) ? ' big' : '') + ' ch">' + flagHtml(e) +
+      html += '<div class="ev ' + personClass(e.pessoa) + (flagOf(e) ? ' big' : '') + ' ch fit-i">' + flagHtml(e) +
         '<span class="ev-t">' + (isTimed(e) && startDay(e) === it.k ? '<span class="h">' +
         escape(String(e.inicio).slice(11, 16)) + '</span> ' : '') + '<b>' + escape(e.titulo) + '</b></span></div>';
     }
-    return html + '</div></div>' + maisHtml(c.resto);
+    return html + '</div></div>' + fitMais(c.resto);
   }
 
   function renderB(feed, now) {
@@ -367,7 +366,7 @@ var Ecra = Ecra || {};
     var html = '<div class="cols">' +
       panel('', 'Hoje', lista(hoje, 'Sem eventos hoje')) +
       panel('', 'Amanhã', lista(amanha, 'Sem eventos amanhã')) +
-      panel('up', 'Próximas 2 semanas', up) +
+      panel('up fit', 'Próximas 2 semanas', up) +
       '</div>';
     return vista('b', now, html);
   }
@@ -400,17 +399,19 @@ var Ecra = Ecra || {};
     var html = '<div class="people">';
     for (var p = 0; p < Core.PESSOAS.length; p++) {
       var nome = Core.PESSOAS[p].nome, pc = personClass(nome), items = porPessoa[pc] || [], mine = '';
-      var c = capOrcamento(items, ORCAMENTO_C, DL_CUSTO, MAIS_CUSTO);
+      var c = capFit(items);
       for (i = 0; i < c.shown.length; i++) {
         var it = c.shown[i], ev = it.e, flag = flagOf(ev);
         var h = isTimed(ev) && startDay(ev) === it.k ? hora(ev) : '';
-        if (!i || c.shown[i - 1].k !== it.k) mine += '<div class="dl">' + rotuloDia(it.d, now) + '</div>';
-        mine += '<div class="ev ' + personClass(ev.pessoa) + (flag ? ' big' : '') + '">' + flagHtml(ev) +
+        if (!i || c.shown[i - 1].k !== it.k) {
+          mine += (i ? '</div>' : '') + '<div class="dg fit-g"><div class="dl">' + rotuloDia(it.d, now) + '</div>';
+        }
+        mine += '<div class="ev ' + personClass(ev.pessoa) + (flag ? ' big' : '') + ' fit-i">' + flagHtml(ev) +
           '<span class="ev-t">' + (h ? '<span class="h">' + escape(h) + '</span> ' : '') + escape(ev.titulo) +
           '</span></div>';
       }
-      if (!items.length) mine = vazio('Nada marcado');
-      html += '<div class="person ' + pc + '"><h3>' + escape(nome) + '</h3>' + mine + maisHtml(c.resto) + '</div>';
+      mine = items.length ? mine + '</div>' + fitMais(c.resto) : vazio('Nada marcado');
+      html += '<div class="person ' + pc + ' fit"><h3>' + escape(nome) + '</h3>' + mine + '</div>';
     }
     return vista('c', now, html + '</div>');
   }

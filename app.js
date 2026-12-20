@@ -68,6 +68,96 @@ var App = App || {};
     return VISTAS[(i + delta + VISTAS.length) % VISTAS.length];
   }
 
+  // ---- fit pass: B's "Próximas 2 semanas" and C's columns show exactly what fits ----
+
+  // Pure decision: itens [{prio, grupo}] in display order (all visible at first), base = "+N"
+  // already counted by the renderer, cabe(estado) -> true when that state fits. Hides from the end,
+  // never a priority item while a non-priority one is visible. estado = {visivel: bool[],
+  // grupos: bool[] (group has a visible item), resto}. At most itens.length + 1 calls to cabe.
+  function fitPlan(itens, base, cabe) {
+    var n = itens.length, visivel = [], i;
+    for (i = 0; i < n; i++) visivel.push(true);
+    function estado() {
+      var grupos = [];
+      for (var j = 0; j < n; j++) {
+        var g = itens[j].grupo;
+        while (grupos.length <= g) grupos.push(false);
+        if (visivel[j]) grupos[g] = true;
+      }
+      return { visivel: visivel, grupos: grupos, resto: resto };
+    }
+    var resto = base || 0;
+    for (var passo = 0; passo <= n; passo++) {
+      if (cabe(estado())) break;
+      var alvo = -1;
+      for (i = n - 1; i >= 0 && alvo < 0; i--) if (visivel[i] && !itens[i].prio) alvo = i;
+      for (i = n - 1; i >= 0 && alvo < 0; i--) if (visivel[i]) alvo = i;
+      if (alvo < 0) break;
+      visivel[alvo] = false;
+      resto++;
+    }
+    return estado();
+  }
+
+  function porClasse(el, cls) {
+    var out = [], lista = null;
+    if (el && el.getElementsByClassName) lista = el.getElementsByClassName(cls);
+    else if (el && el.querySelectorAll) lista = el.querySelectorAll('.' + cls);
+    for (var i = 0; lista && i < lista.length; i++) out.push(lista[i]);
+    return out;
+  }
+  function temClasse(el, cls) { return (' ' + (el.className || '') + ' ').indexOf(' ' + cls + ' ') >= 0; }
+
+  // One .fit box: start from everything visible, then hide trailing items while it overflows.
+  function ajustarCaixa(box) {
+    var mais = porClasse(box, 'fit-m')[0], els = porClasse(box, 'fit-i'), grupos = porClasse(box, 'fit-g');
+    if (!mais || !els.length) return;
+    var base = +mais.getAttribute('data-n') || 0, sufixo = mais.getAttribute('data-s') || '', itens = [], i;
+    for (i = 0; i < els.length; i++) {
+      var g = -1, p = els[i].parentNode;
+      while (p && p !== box && g < 0) {
+        for (var j = 0; j < grupos.length; j++) if (grupos[j] === p) g = j;
+        p = p.parentNode;
+      }
+      itens.push({ prio: temClasse(els[i], 'big') || temClasse(els[i], 'prio'), grupo: g < 0 ? 0 : g });
+    }
+    function aplicar(e) {
+      for (var a = 0; a < els.length; a++) els[a].style.display = e.visivel[a] ? '' : 'none';
+      for (var b = 0; b < grupos.length; b++) grupos[b].style.display = e.grupos[b] === false ? 'none' : '';
+      mais.innerHTML = '+' + e.resto + sufixo;
+      mais.style.display = e.resto ? '' : 'none';
+    }
+    aplicar(fitPlan(itens, base, function (e) {
+      aplicar(e);
+      return box.scrollHeight <= box.clientHeight;
+    }));
+  }
+
+  // Header: make .slot as wide as the view buttons really are, then put #shell exactly over it.
+  function alinharBotoes(doc, vistaEl) {
+    var shell = doc.getElementById('shell'), nav = doc.getElementById('nav'), slot = porClasse(vistaEl, 'slot')[0];
+    if (!shell || !nav || !slot || !slot.getBoundingClientRect || !nav.offsetWidth) return;
+    var topo = slot.parentNode, depois = topo.nextSibling;
+    slot.style.width = nav.offsetWidth + 'px';
+    topo.style.marginBottom = '';
+    var r = slot.getBoundingClientRect();
+    shell.style.marginLeft = '0';
+    shell.style.left = r.left + 'px';
+    shell.style.width = r.width + 'px';
+    // The status line under the buttons (offline) must not reach into the view below the header.
+    var fundo = shell.getBoundingClientRect().bottom, limite = depois && depois.getBoundingClientRect ?
+      depois.getBoundingClientRect().top : fundo;
+    if (fundo + 4 > limite) topo.style.marginBottom = (fundo + 4 - topo.getBoundingClientRect().bottom) + 'px';
+  }
+
+  // The DOM fit pass over every .fit box inside root (run after each render and on resize).
+  function ajustar(root) {
+    var caixas = porClasse(root, 'fit');
+    for (var i = 0; i < caixas.length; i++) {
+      try { ajustarCaixa(caixas[i]); } catch (e) { /* a broken box keeps the renderer's output */ }
+    }
+  }
+
   function storeGet(win, k) {
     try { return win.localStorage.getItem(k); } catch (e) { return null; }
   }
@@ -141,12 +231,19 @@ var App = App || {};
       var renderers = { A: Ecra.renderA, M: Ecra.renderM, B: Ecra.renderB, C: Ecra.renderC };
       var t = now();
       el('vista').innerHTML = renderers[vista](cache ? cache.feed : null, t);
+      medir();
       el('estado').innerHTML = Ecra.escape(statusLine(cache ? new win.Date(cache.time) : null, ok, t));
       for (var i = 0; i < VISTAS.length; i++) {
         var b = el('b-' + VISTAS[i]), on = VISTAS[i] === vista;
         b.className = on ? 'on' : '';
         b.setAttribute('aria-pressed', on ? 'true' : 'false');
       }
+    }
+
+    // Measured layout after every render / resize: header buttons, then the fit lists.
+    function medir() {
+      try { alinharBotoes(doc, el('vista')); } catch (e) { /* keep the CSS position */ }
+      ajustar(el('vista'));
     }
 
     function select(v) {
@@ -211,6 +308,10 @@ var App = App || {};
       }
     });
 
+    // Window size changes (late viewport sizing, rotation, zoom): fit the lists again at once
+    // (cheap: a few boxes, at most 60 items each).
+    if (win.addEventListener) win.addEventListener('resize', medir);
+
     render();
     if (invalido) return;
     tick();
@@ -222,5 +323,7 @@ var App = App || {};
   App.statusLine = statusLine;
   App.parse = parse;
   App.nextVista = nextVista;
+  App.fitPlan = fitPlan;
+  App.ajustar = ajustar;
   App.start = start;
 })();

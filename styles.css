@@ -33,11 +33,13 @@ html, body {
   font-size: 1.5vw;
 }
 @media (min-aspect-ratio: 16/10) { .top { font-size: 2.4vh; } }
-.when, .legend {
+.when {
   -webkit-flex: 1 1 0; flex: 1 1 0; min-width: 0;
-  white-space: nowrap; overflow: hidden;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.slot { -webkit-flex: none; flex: none; width: 15.6em; }
+/* app.js sets .slot to the buttons' measured width and moves #shell over it (see #shell) */
+.slot { -webkit-flex: none; flex: none; width: 15.6em; margin: 0 0.6em; }
+.legend { -webkit-flex: none; flex: none; white-space: nowrap; }
 .clock { font-size: 2.6em; font-weight: 700; letter-spacing: -0.03em; line-height: 0.9; }
 .date { font-size: 1.12em; color: #c3c7d1; margin-left: 0.5em; }
 .legend { font-size: 0.95em; text-align: right; padding-bottom: 0.1em; }
@@ -193,7 +195,7 @@ html, body {
   background: #23262e; border-radius: 0.4em; padding: 0.3em 0.4em 0.05em; margin-bottom: 0.3em;
 }
 .pd-l {
-  -webkit-flex: none; flex: none; width: 5.3em; padding: 0.15em 0.3em 0 0;
+  -webkit-flex: none; flex: none; min-width: 5.3em; padding: 0.15em 0.4em 0 0;
   font-weight: 700; color: #c3c7d1; line-height: 1.15; white-space: nowrap; overflow: hidden;
 }
 .pd-e { -webkit-flex: 1 1 0; flex: 1 1 0; min-width: 0; }
@@ -210,8 +212,8 @@ html, body {
   background: #fff; color: #14161b; font-weight: 800; margin: 0 0.4em 0 0;
 }
 
-/* C: one column per person, all their events from today grouped by day; render.js caps each
-   column to ORCAMENTO_C one-line cards (a day label counts 0.6, "+N" 0.7), which fits here. */
+/* C: one column per person, all their events from today grouped by day; app.js's fit pass hides
+   what does not fit the column (box .fit) and keeps the "+N" inside it. */
 .person { padding: 0.8em; border-radius: 0.6em; border-top: 0.4em solid #555; }
 .person + .person { margin-left: 1.2vw; }
 .person h3 { margin: 0 0 0.5em; font-size: 1.3em; }
@@ -219,7 +221,7 @@ html, body {
   font-size: 0.8em; font-weight: 700; color: #9aa0ad; line-height: 1.2;
   margin: 0.5em 0 0.25em; white-space: nowrap; overflow: hidden;
 }
-.person h3 + .dl { margin-top: 0; }
+.person h3 + .dg .dl { margin-top: 0; }
 .person .ev .h { font-weight: 400; color: #dde; }
 
 /* person colours (Core.PESSOAS), last so they win over the base border rules; card tints = colour
@@ -250,15 +252,17 @@ html, body {
 .person.p-familia { border-top-color: #3d9a6a; }
 .person.p-familia h3 { color: #3d9a6a; }
 
-/* page shell (app.js): view buttons + status, fixed over the header's centred .slot
-   (same width and font size as .slot, so it can never cover the clock, date or legend) */
+/* page shell (app.js): view buttons + status, fixed over the header's .slot. Same font size and
+   default width as .slot; after each render/resize app.js sizes .slot to the buttons' real width
+   (it may grow with a browser minimum font size) and puts #shell exactly over it, so the buttons
+   never cover the clock, date or legend. */
 #shell {
   position: fixed; top: 5vh; left: 50%; width: 15.6em; margin-left: -7.8em;
   padding-top: 0.45em; text-align: center; line-height: 1.2;
   font-size: 1.5vw;
 }
 @media (min-aspect-ratio: 16/10) { #shell { font-size: 2.4vh; } }
-.nav { white-space: nowrap; }
+.nav { display: inline-block; white-space: nowrap; }
 .nav button {
   font: inherit; font-size: 0.82em; font-weight: 600; color: #9aa0ad; background: #1d2027;
   border: 0.12em solid #343842; border-radius: 0.4em;
