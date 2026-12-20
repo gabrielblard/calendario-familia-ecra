@@ -4,7 +4,8 @@ var Core = Core || {};
 
 (function () {
   var TESTE_WORDS = ['teste', 'ficha', 'exame', 'prova'];
-  var CONSULTA_WORDS = ['consulta', 'medic', 'dentista', 'pediatra', 'analises', 'fisiatr'];
+  var CONSULTA_WORDS = ['consulta', 'medic', 'dentista', 'pediatra', 'analises', 'fisiatr', 'fisioterap',
+    'tratamento', 'vacina', 'hospital', 'clinica', 'cuf'];
   var DAY_MS = 24 * 60 * 60 * 1000;
   var ROLLOVER_DAYS = 60;
 
