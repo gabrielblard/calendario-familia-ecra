@@ -10,12 +10,21 @@ var Ecra = Ecra || {};
   // Visible items per B Hoje/Amanhã panel, A all-day row, M day cell, B next-2-weeks panel.
   var MAX_COLUNA = 7, MAX_DIA_INTEIRO = 2, MAX_MES = 3;
   // Fit lists (B "Próximas 2 semanas", C columns) emit up to MAX_FIT items; the page's fit pass
-  // (App.ajustar) then hides what does not fit the box. C looks at most MAX_DIAS_C days ahead.
-  var MAX_FIT = 60, MAX_DIAS_C = 60;
+  // (App.ajustar) then hides what does not fit the box. C lists events up to today+MAX_DIAS_C, so
+  // far-future items never push out near ones.
+  var MAX_FIT = 60, MAX_DIAS_C = 35;
+  // M: month offsets the view can show (0 = the 5 weeks from this Monday). The feed covers about
+  // today−70 … today+400 days.
+  var LIMITES_MES = { min: -2, max: 12 };
+  // The day index files an event under at most this many days.
+  var MAX_DIAS_EVENTO = 800;
   // A time grid: default hours, minimum drawn duration, default duration, overlap lanes.
-  var H_INI = 8, H_FIM = 21, MIN_VISIVEL = 45, DURACAO = 60, LANES = 3, LANE_PCT = 24;
-  // A block shorter than this share of the hour span has room for ~1 line: no wrapping ("curto").
-  var CURTO = 0.095;
+  var H_INI = 8, H_FIM = 21, DURACAO = 60, LANES = 3, LANE_PCT = 24;
+  // A blocks are drawn at least MINIMO of the hour span tall (~2 text lines); from ALTO they also
+  // have room for the flag on its own line.
+  var MINIMO = 0.095, ALTO = 0.15;
+  // End times are shown only for events lasting at least this many minutes.
+  var COM_FIM = 15;
   var ACENTOS = { 'á': 'a', 'à': 'a', 'â': 'a', 'ã': 'a', 'é': 'e', 'ê': 'e', 'í': 'i', 'ó': 'o',
     'ô': 'o', 'õ': 'o', 'ú': 'u', 'ç': 'c' };
 
@@ -73,6 +82,23 @@ var Ecra = Ecra || {};
     return out;
   }
 
+  // Events by the days they cover, built once per render, so per-day work only looks at that day's
+  // events. Within a day, feed order is kept (onDay sorts as before).
+  function indice(list) {
+    var map = {};
+    for (var i = 0; i < list.length; i++) {
+      var e = list[i], s = startDay(e);
+      if (!/^\d{4}-\d\d-\d\d$/.test(s)) continue;
+      var f = endDay(e), d = parseDay(s), k = s;
+      for (var n = 0; n < MAX_DIAS_EVENTO && k <= f; n++) {
+        (map[k] = map[k] || []).push(e);
+        d = addDays(d, 1);
+        k = dayKey(d);
+      }
+    }
+    return { de: function (k) { return Object.prototype.hasOwnProperty.call(map, k) ? map[k] : []; } };
+  }
+
   // Events covering day k: all-day (and ones carried over from earlier days) first, then by time.
   function onDay(list, k) {
     var allDay = [], timed = [];
@@ -88,7 +114,7 @@ var Ecra = Ecra || {};
     if (e.diaInteiro || String(e.inicio).length <= 10) return '';
     var s = String(e.inicio).slice(11, 16);
     var f = e.fim ? String(e.fim) : '';
-    if (f.length > 10 && f !== e.inicio) s += '–' + f.slice(11, 16);
+    if (f.length > 10 && instante(f) - instante(e.inicio) >= COM_FIM * 6e4) s += '–' + f.slice(11, 16);
     return s;
   }
 
@@ -125,18 +151,23 @@ var Ecra = Ecra || {};
 
   // Fit-list markup: items .fit-i in day groups .fit-g inside a box .fit, ending with this "+N"
   // (the count beyond MAX_FIT; the fit pass adds what it hides and shows/hides it).
-  function capFit(items) { return cap(items, MAX_FIT, function (it) { return it.e; }); }
+  // Chronological lists (B "Próximas 2 semanas", C columns): the first MAX_FIT, the rest counted.
+  function capFit(items) { return { shown: items.slice(0, MAX_FIT), resto: Math.max(0, items.length - MAX_FIT) }; }
   function fitMais(n) {
     return '<div class="mais fit-m" data-n="' + n + '"' + (n ? '' : ' style="display:none"') + '>+' + n + '</div>';
   }
   function maisHtml(n) { return n ? '<div class="mais">+' + n + '</div>' : ''; }
 
-  // One B card: title, then "HH:MM[–HH:MM] · local".
+  // A title box of at most two lines (.cl) holding the title text (.cl-t) that the page shortens
+  // with "…" when it does not fit.
+  function titulo2(e) { return '<span class="ev-t cl cl-t">' + escape(e.titulo) + '</span>'; }
+
+  // One B card: title (up to two lines), then "HH:MM[–HH:MM] · local".
   function evHtml(e) {
     var flag = flagOf(e);
-    var html = '<div class="ev ' + personClass(e.pessoa) + (flag ? ' big' : '') + '">';
+    var html = '<div class="ev ' + personClass(e.pessoa) + (flag ? ' big' : '') + ' fit-i">';
     if (flag) html += '<span class="flag">' + flag + '</span>';
-    html += '<span class="ev-t">' + escape(e.titulo) + '</span>';
+    html += titulo2(e);
     var info = [];
     var h = hora(e);
     if (h) info.push(h);
@@ -189,7 +220,7 @@ var Ecra = Ecra || {};
 
   // Timed events drawn as blocks on day k: {e, a, b (real end, clipped to 24:00), va, vb (drawn)},
   // ordered by start, longer first.
-  function blocosDia(list, k) {
+  function blocosDia(list, k, minimo) {
     var out = [], i;
     for (i = 0; i < list.length; i++) {
       var e = list[i];
@@ -198,17 +229,28 @@ var Ecra = Ecra || {};
       if (f.length > 10 && f.slice(0, 10) > k) b = 1440;
       else if (f.length > 10 && f.slice(0, 10) === k && minutos(f) >= a) b = minutos(f);
       b = Math.min(b, 1440);
-      var vis = Math.max(b - a, MIN_VISIVEL), va = Math.min(a, 1440 - vis);
+      var vis = Math.max(b - a, minimo), va = Math.min(a, 1440 - vis);
       out.push({ e: e, a: a, b: b, va: va, vb: va + vis, i: i });
     }
     out.sort(function (x, y) { return x.a - y.a || y.b - x.b || x.i - y.i; });
+    // The minimum height gives way to the next event starting after this one's real end, unless
+    // that would leave less than ~1 line (half the minimum).
+    for (i = 0; i < out.length; i++) {
+      for (var j = i + 1; j < out.length; j++) {
+        var y = out[j];
+        if (y.a < out[i].b) continue;
+        if (y.a < out[i].vb && y.a - out[i].va >= minimo / 2) out[i].vb = y.a;
+        break;
+      }
+    }
     return out;
   }
 
   // Google-style lanes: first lane free at the block's start, at most LANES (the last one shared).
-  // A later block covers everything right of its left edge, so one starting < MIN_VISIVEL after an
-  // earlier overlapping block hides that block's title: it counts it (and what that one hid) as "+N".
-  function lanes(bl) {
+  // A later block covers everything right of its left edge, so one starting less than ~1 line (half
+  // the minimum height) after an earlier overlapping block hides that block's title: it counts it
+  // (and what that one hid) as "+N".
+  function lanes(bl, linha) {
     var fim = [];
     for (var i = 0; i < bl.length; i++) {
       var x = bl[i], l = 0;
@@ -217,7 +259,7 @@ var Ecra = Ecra || {};
       x.tapa = 0;
       for (var j = 0; j < i; j++) {
         var y = bl[j];
-        if (!y.tapado && y.vb > x.va && x.va - y.va < MIN_VISIVEL) { x.tapa += 1 + y.tapa; y.tapado = true; }
+        if (!y.tapado && y.vb > x.va && x.va - y.va < linha) { x.tapa += 1 + y.tapa; y.tapado = true; }
       }
       fim[l] = Math.max(fim[l] || 0, x.vb);
     }
@@ -242,15 +284,24 @@ var Ecra = Ecra || {};
   }
 
   function renderA(feed, now) {
-    var list = eventos(feed), hoje = dayKey(now), dias = [], i, j, k;
-    var ini = H_INI * 60, fim = H_FIM * 60;
-    for (i = 0; i < 7; i++) {
-      k = dayKey(addDays(now, i));
-      var bl = blocosDia(list, k);
-      for (j = 0; j < bl.length; j++) { ini = Math.min(ini, bl[j].va); fim = Math.max(fim, bl[j].vb); }
-      dias.push({ d: addDays(now, i), k: k, bl: bl });
+    var idx = indice(eventos(feed)), hoje = dayKey(now), dias, i, j, k, h0 = H_INI, h1 = H_FIM, span, minimo;
+    // The minimum height is a share of the hour span, and the span covers the drawn blocks: widen
+    // until stable (it only grows, and is at most 24 h).
+    for (var volta = 0; volta < 25; volta++) {
+      span = (h1 - h0) * 60;
+      minimo = Math.ceil(span * MINIMO);
+      var ini = h0 * 60, fim = h1 * 60;
+      dias = [];
+      for (i = 0; i < 7; i++) {
+        k = dayKey(addDays(now, i));
+        var bl = blocosDia(idx.de(k), k, minimo);
+        for (j = 0; j < bl.length; j++) { ini = Math.min(ini, bl[j].va); fim = Math.max(fim, bl[j].vb); }
+        dias.push({ d: addDays(now, i), k: k, bl: bl });
+      }
+      var n0 = Math.max(0, Math.floor(ini / 60)), n1 = Math.min(24, Math.ceil(fim / 60));
+      if (n0 === h0 && n1 === h1) break;
+      h0 = n0; h1 = n1;
     }
-    var h0 = Math.max(0, Math.floor(ini / 60)), h1 = Math.min(24, Math.ceil(fim / 60)), span = (h1 - h0) * 60;
 
     var hd = '<div class="g-hd"><div class="gut"></div>', ad = '<div class="g-ad"><div class="gut"></div>';
     var corpo = '<div class="g-body"><div class="gut">', linhas = '';
@@ -263,7 +314,7 @@ var Ecra = Ecra || {};
       var dia = dias[i], cls = i === 0 ? ' today' : '';
       hd += '<div class="dh' + cls + '">' + (i === 0 ? 'Hoje' : i === 1 ? 'Amanhã' : DIAS_CURTOS[dia.d.getDay()]) +
         ' <b>' + dia.d.getDate() + '</b></div>';
-      var c = cap(diaInteiro(list, dia.k), MAX_DIA_INTEIRO, proprio);
+      var c = cap(diaInteiro(idx.de(dia.k), dia.k), MAX_DIA_INTEIRO, proprio);
       ad += '<div class="adc">';
       for (j = 0; j < c.shown.length; j++) {
         var e = c.shown[j];
@@ -271,14 +322,16 @@ var Ecra = Ecra || {};
       }
       ad += maisHtml(c.resto) + '</div>';
       corpo += '<div class="dc' + cls + '">' + linhas;
-      lanes(dia.bl);
+      lanes(dia.bl, minimo / 2);
       for (j = 0; j < dia.bl.length; j++) {
         var x = dia.bl[j], passado = dia.k === hoje && x.b <= now.getHours() * 60 + now.getMinutes();
-        corpo += '<div class="blk ' + personClass(x.e.pessoa) + ((x.vb - x.va) / span < CURTO ? ' curto' : '') +
-          (prioritario(x.e) ? ' prio' : '') + (passado ? ' past' : '') + '" style="top:' +
+        // Title first, start time after it; the flag only where it has its own line.
+        corpo += '<div class="blk ' + personClass(x.e.pessoa) + (prioritario(x.e) ? ' prio' : '') +
+          (passado ? ' past' : '') + ' cl" style="top:' +
           pct(x.va - h0 * 60, span) + ';height:' + pct(x.vb - x.va, span) + ';left:' + x.lane * LANE_PCT +
-          '%;z-index:' + (j + 2) + '">' + (x.tapa ? '<span class="mais">+' + x.tapa + '</span>' : '') + flagHtml(x.e) +
-          '<span class="h">' + hhmm(x.a) + '</span> <b>' + escape(x.e.titulo) + '</b></div>';
+          '%;z-index:' + (j + 2) + '">' + (x.tapa ? '<span class="mais">+' + x.tapa + '</span>' : '') +
+          ((x.vb - x.va) / span >= ALTO ? flagHtml(x.e) : '') +
+          '<b class="cl-t">' + escape(x.e.titulo) + '</b> <span class="h cl-x">' + hhmm(x.a) + '</span></div>';
       }
       var agora = now.getHours() * 60 + now.getMinutes();
       if (i === 0 && agora >= h0 * 60 && agora <= h1 * 60) {
@@ -289,24 +342,63 @@ var Ecra = Ecra || {};
     return vista('a', now, '<div class="grid">' + hd + '</div>' + ad + '</div>' + corpo + '</div></div>');
   }
 
-  function renderM(feed, now) {
-    var list = eventos(feed), hoje = dayKey(now), seg = addDays(now, -((now.getDay() + 6) % 7));
-    var html = '<div class="mh">';
+  function mesOffset(o) {
+    o = Math.round(+o);
+    if (!isFinite(o)) return 0;
+    return Math.max(LIMITES_MES.min, Math.min(LIMITES_MES.max, o));
+  }
+
+  function controlo(id, texto, desligado) {
+    return '<button type="button" id="' + id + '" class="mb"' + (desligado ? ' disabled' : '') + '>' + texto + '</button>';
+  }
+
+  // M: offset 0 = 5 weeks from this Monday; otherwise a calendar month as whole Monday→Sunday weeks
+  // (+n: n months after this month; −1: the month of the day before the offset-0 view, −2 the one
+  // before …). Days outside that month are "fora" (dimmed).
+  // The grid of a month offset: {o, seg (first Monday), semanas, mes (-1 at offset 0), titulo}.
+  function grelhaMes(now, offset) {
+    var o = mesOffset(offset);
+    var g = { o: o, seg: addDays(now, -((now.getDay() + 6) % 7)), semanas: 5, mes: -1, titulo: 'A partir desta semana' };
+    if (o !== 0) {
+      var ref = o > 0 ? now : addDays(g.seg, -1);
+      var base = new Date(ref.getFullYear(), ref.getMonth() + (o > 0 ? o : o + 1), 1);
+      var ultimo = new Date(base.getFullYear(), base.getMonth() + 1, 0);
+      g.seg = addDays(base, -((base.getDay() + 6) % 7));
+      var fim = addDays(ultimo, 6 - (ultimo.getDay() + 6) % 7);
+      g.semanas = (Math.round((fim.getTime() - g.seg.getTime()) / 864e5) + 1) / 7;
+      g.mes = base.getMonth();
+      g.titulo = MESES[g.mes] + ' ' + base.getFullYear();
+    }
+    return g;
+  }
+
+  // Title row: period name + ‹ Hoje › (same ids on TV and phone).
+  function controlosMes(g) {
+    return '<div class="mt"><div class="mt-n">' + g.titulo + '</div><div class="mt-b">' +
+      controlo('m-prev', '\u2039', g.o <= LIMITES_MES.min) + controlo('m-hoje', 'Hoje', g.o === 0) +
+      controlo('m-next', '\u203a', g.o >= LIMITES_MES.max) + '</div></div>';
+  }
+
+  function renderM(feed, now, offset) {
+    var idx = indice(eventos(feed)), hoje = dayKey(now), gm = grelhaMes(now, offset);
+    var seg = gm.seg, semanas = gm.semanas, mes = gm.mes;
+    var html = controlosMes(gm) + '<div class="mh">';
     for (var s = 1; s <= 7; s++) html += '<div>' + DIAS_CURTOS[s % 7] + '</div>';
     html += '</div><div class="month">';
-    for (var w = 0; w < 5; w++) {
+    for (var w = 0; w < semanas; w++) {
       html += '<div class="wk">';
       for (var g = 0; g < 7; g++) {
-        var d = addDays(seg, w * 7 + g), k = dayKey(d), evs = onDay(list, k);
+        var d = addDays(seg, w * 7 + g), k = dayKey(d), evs = onDay(idx.de(k), k);
         var c = evs.length > MAX_MES ? cap(evs, MAX_MES - 1, proprio) : { shown: evs, resto: 0 };
-        html += '<div class="cell' + (k < hoje ? ' past' : k === hoje ? ' today' : '') + (evs.length ? ' fit' : '') +
+        html += '<div class="cell' + (mes >= 0 && d.getMonth() !== mes ? ' fora' : '') +
+          (k < hoje ? ' past' : k === hoje ? ' today' : '') + (evs.length ? ' fit' : '') +
           '"><div class="n"><b>' +
           d.getDate() + '</b>' + (d.getDate() === 1 ? ' ' + MESES_CURTOS[d.getMonth()] : '') + '</div>';
         for (var i = 0; i < c.shown.length; i++) {
           var e = c.shown[i];
-          html += '<div class="mc ' + personClass(e.pessoa) + (prioritario(e) ? ' prio' : '') + ' fit-i">' +
+          html += '<div class="mc ' + personClass(e.pessoa) + (prioritario(e) ? ' prio' : '') + ' fit-i cl">' +
             (isTimed(e) && startDay(e) === k ? '<span class="h">' + escape(String(e.inicio).slice(11, 16)) + '</span> ' : '') +
-            escape(e.titulo) + '</div>';
+            '<span class="cl-t">' + escape(e.titulo) + '</span></div>';
         }
         // A fit box too: the caps above already fit; the page only hides more if a cell overflows
         // (e.g. a browser minimum font size).
@@ -325,24 +417,30 @@ var Ecra = Ecra || {};
     return '<div class="panel' + (cls ? ' ' + cls : '') + '"><h3>' + titulo + '</h3>' + corpo + '</div>';
   }
 
-  function lista(evs, vazioTexto) {
-    if (!evs.length) return vazio(vazioTexto);
+  // A "Hoje"/"Amanhã" panel: up to MAX_COLUNA cards, a fit box (two-line titles may need fewer).
+  function lista(titulo, evs, vazioTexto) {
+    if (!evs.length) return panel('', titulo, vazio(vazioTexto));
     var c = cap(evs, MAX_COLUNA, proprio), html = '';
     for (var i = 0; i < c.shown.length; i++) html += evHtml(c.shown[i]);
-    return html + maisHtml(c.resto);
+    return panel('fit', titulo, html + fitMais(c.resto));
   }
 
-  // B's third panel: every event from today+2 to today+14 (a multi-day one once, on its first day
+  // B's third panel: every event from today+2 to today+14 but the school routine (a multi-day one once, on its first day
   // in range), one .pd group per day: label + one-line chips "HH:MM título".
-  function proximos(list, now) {
+  function itensProximos(idx, now) {
     var de = dayKey(addDays(now, 2)), items = [], n, i;
     for (n = 2; n <= 14; n++) {
-      var d = addDays(now, n), k = dayKey(d), evs = onDay(list, k);
+      var d = addDays(now, n), k = dayKey(d), evs = onDay(idx.de(k), k);
       for (i = 0; i < evs.length; i++) {
         var desde = startDay(evs[i]) > de ? startDay(evs[i]) : de;
-        if (desde === k) items.push({ e: evs[i], k: k, d: d });
+        if (desde === k && evs[i].tipo !== 'escola') items.push({ e: evs[i], k: k, d: d });
       }
     }
+    return items;
+  }
+
+  function proximos(idx, now) {
+    var items = itensProximos(idx, now), i;
     if (!items.length) return vazio('Nada marcado');
     var c = capFit(items), html = '';
     for (i = 0; i < c.shown.length; i++) {
@@ -352,21 +450,21 @@ var Ecra = Ecra || {};
         html += '<div class="pd fit-g"><div class="pd-l">' + DIAS_CURTOS[it.d.getDay()] + ' ' + it.d.getDate() +
           (it.d.getMonth() !== now.getMonth() ? ' ' + MESES_CURTOS[it.d.getMonth()] : '') + '</div><div class="pd-e">';
       }
-      html += '<div class="ev ' + personClass(e.pessoa) + (flagOf(e) ? ' big' : '') + ' ch fit-i">' + flagHtml(e) +
+      html += '<div class="ev ' + personClass(e.pessoa) + (flagOf(e) ? ' big' : '') + ' ch fit-i cl">' + flagHtml(e) +
         '<span class="ev-t">' + (isTimed(e) && startDay(e) === it.k ? '<span class="h">' +
-        escape(String(e.inicio).slice(11, 16)) + '</span> ' : '') + '<b>' + escape(e.titulo) + '</b></span></div>';
+        escape(String(e.inicio).slice(11, 16)) + '</span> ' : '') + '<b class="cl-t">' + escape(e.titulo) + '</b></span></div>';
     }
     return html + '</div></div>' + fitMais(c.resto);
   }
 
   function renderB(feed, now) {
-    var list = eventos(feed);
-    var hoje = onDay(list, dayKey(now)), amanha = onDay(list, dayKey(addDays(now, 1)));
-    var up = proximos(list, now);
+    var idx = indice(eventos(feed)), k0 = dayKey(now), k1 = dayKey(addDays(now, 1));
+    var hoje = onDay(idx.de(k0), k0), amanha = onDay(idx.de(k1), k1);
+    var up = proximos(idx, now);
     var html = '<div class="cols">' +
-      panel('', 'Hoje', lista(hoje, 'Sem eventos hoje')) +
-      panel('', 'Amanhã', lista(amanha, 'Sem eventos amanhã')) +
-      panel('up fit', 'Próximas 2 semanas', up) +
+      lista('Hoje', hoje, 'Sem eventos hoje') +
+      lista('Amanhã', amanha, 'Sem eventos amanhã') +
+      panel('up fit fit-cron', 'Próximas 2 semanas', up) +
       '</div>';
     return vista('b', now, html);
   }
@@ -382,13 +480,14 @@ var Ecra = Ecra || {};
 
   // C: one column per person with all their events from today to the end of the feed (school
   // routine left out; a multi-day event once, on its first day from today), grouped by day.
-  function renderC(feed, now) {
-    var list = eventos(feed), hoje = dayKey(now), ultimo = hoje, porPessoa = {}, i, n;
+  // Per person class: [{e, k, d}] from today to today+MAX_DIAS_C, school routine left out.
+  function itensPessoas(feed, now) {
+    var list = eventos(feed), idx = indice(list), hoje = dayKey(now), ultimo = hoje, porPessoa = {}, i, n;
     for (i = 0; i < list.length; i++) if (list[i].tipo !== 'escola' && endDay(list[i]) > ultimo) ultimo = endDay(list[i]);
     for (n = 0; n <= MAX_DIAS_C; n++) {
       var d = addDays(now, n), k = dayKey(d);
       if (k > ultimo) break;
-      var evs = onDay(list, k);
+      var evs = onDay(idx.de(k), k);
       for (i = 0; i < evs.length; i++) {
         var e = evs[i], desde = startDay(e) > hoje ? startDay(e) : hoje;
         if (e.tipo === 'escola' || desde !== k) continue;
@@ -396,6 +495,11 @@ var Ecra = Ecra || {};
         (porPessoa[cls] = porPessoa[cls] || []).push({ e: e, k: k, d: d });
       }
     }
+    return porPessoa;
+  }
+
+  function renderC(feed, now) {
+    var porPessoa = itensPessoas(feed, now), i;
     var html = '<div class="people">';
     for (var p = 0; p < Core.PESSOAS.length; p++) {
       var nome = Core.PESSOAS[p].nome, pc = personClass(nome), items = porPessoa[pc] || [], mine = '';
@@ -406,20 +510,152 @@ var Ecra = Ecra || {};
         if (!i || c.shown[i - 1].k !== it.k) {
           mine += (i ? '</div>' : '') + '<div class="dg fit-g"><div class="dl">' + rotuloDia(it.d, now) + '</div>';
         }
-        mine += '<div class="ev ' + personClass(ev.pessoa) + (flag ? ' big' : '') + ' fit-i">' + flagHtml(ev) +
-          '<span class="ev-t">' + (h ? '<span class="h">' + escape(h) + '</span> ' : '') + escape(ev.titulo) +
-          '</span></div>';
+        // Stacked: a time line with the flag at its right, then the title (up to two lines).
+        mine += '<div class="ev ' + personClass(ev.pessoa) + (flag ? ' big' : '') + ' fit-i">' +
+          (h ? '<span class="ct">' + flagHtml(ev) + '<span class="h">' + escape(h) + '</span></span>' : flagHtml(ev)) +
+          titulo2(ev) + '</div>';
       }
       mine = items.length ? mine + '</div>' + fitMais(c.resto) : vazio('Nada marcado');
-      html += '<div class="person ' + pc + ' fit"><h3>' + escape(nome) + '</h3>' + mine + '</div>';
+      html += '<div class="person ' + pc + ' fit fit-cron"><h3>' + escape(nome) + '</h3>' + mine + '</div>';
     }
     return vista('c', now, html + '</div>');
   }
 
+  // ---- phone layout ('telemovel', chosen by the shell): scrolling lists, px sizes, no fit pass ----
+
+  var MAX_TEL = 200; // safety cap per list (the page scrolls)
+
+  // Minutes of day k at which an event ends (for "past"): a later day → 24:00.
+  function fimNoDia(e, k) {
+    var f = e.fim ? String(e.fim) : '';
+    if (f.length > 10 && f.slice(0, 10) === k) return minutos(f);
+    if (f.length > 10 && f.slice(0, 10) > k) return 1440;
+    return startDay(e) === k ? minutos(e.inicio) + DURACAO : 1440;
+  }
+
+  // Phone card: time line (flag at its right), title (up to two lines), location.
+  function cartao(e, k, now) {
+    var m;
+    if (isTimed(e) && startDay(e) === k) m = hora(e);
+    else if (isTimed(e) && e.fim && String(e.fim).length > 10 && String(e.fim).slice(0, 10) === k) m = 'até ' + String(e.fim).slice(11, 16);
+    else m = 'Dia inteiro';
+    var passado = isTimed(e) && k === dayKey(now) && fimNoDia(e, k) <= now.getHours() * 60 + now.getMinutes();
+    return '<div class="ev tc ' + personClass(e.pessoa) + (flagOf(e) ? ' big' : '') + (passado ? ' past' : '') + '">' +
+      flagHtml(e) + '<div class="tm">' + escape(m) + '</div><div class="tt cl cl-t">' + escape(e.titulo) + '</div>' +
+      (e.local ? '<div class="tl">' + escape(e.local) + '</div>' : '') + '</div>';
+  }
+
+  function cartoes(evs, k, now, vazioTexto) {
+    if (!evs.length) return '<div class="livre">' + vazioTexto + '</div>';
+    var html = '';
+    for (var i = 0; i < evs.length && i < MAX_TEL; i++) html += cartao(evs[i], k, now);
+    return html + (evs.length > MAX_TEL ? '<div class="mais">+' + (evs.length - MAX_TEL) + '</div>' : '');
+  }
+
+  // "Hoje <small>quarta 11</small>", "Amanhã <small>quinta 12</small>", else "Sex 13" (+ month);
+  // comSemana adds the weekday name to other days too ("Sex 13 <small>sexta</small>").
+  function cabecaDia(d, now, comSemana) {
+    var r = rotuloDia(d, now), extra = '';
+    if (r === 'Hoje' || r === 'Amanhã') extra = DIAS[d.getDay()] + ' ' + d.getDate();
+    else if (comSemana) extra = DIAS[d.getDay()];
+    return '<h3 class="tdh">' + r + (extra ? ' <small>' + extra + '</small>' : '') + '</h3>';
+  }
+
+  function telVista(nome, now, corpo) {
+    return '<div class="vista vista-tel tel-' + nome + '"><div class="ttop"><div class="tw"><span class="clock">' +
+      pad(now.getHours()) + ':' + pad(now.getMinutes()) + '</span> <span class="date">' + DIAS[now.getDay()] + ', ' +
+      now.getDate() + ' de ' + MESES[now.getMonth()] + '</span></div>' + legenda() + '</div>' + corpo + '</div>';
+  }
+
+  // Semana: agenda of the 7 days from today.
+  function telA(feed, now) {
+    var idx = indice(eventos(feed)), html = '';
+    for (var n = 0; n < 7; n++) {
+      var d = addDays(now, n), k = dayKey(d);
+      html += cabecaDia(d, now) + cartoes(onDay(idx.de(k), k), k, now, 'Livre');
+    }
+    return telVista('a', now, html);
+  }
+
+  // Mês: compact grid with dots, the selected day (dia: 'YYYY-MM-DD'; default today when shown,
+  // else the 1st of the month) listed below.
+  function telM(feed, now, offset, dia) {
+    var idx = indice(eventos(feed)), hoje = dayKey(now), gm = grelhaMes(now, offset), w, g, d, k;
+    var primeiro = dayKey(gm.seg), ultimo = dayKey(addDays(gm.seg, gm.semanas * 7 - 1));
+    var dentro = function (x) { return typeof x === 'string' && x >= primeiro && x <= ultimo && /^\d{4}-\d\d-\d\d$/.test(x); };
+    var sel = dentro(dia) ? dia : dentro(hoje) ? hoje :
+      gm.mes >= 0 ? dayKey(new Date(gm.seg.getFullYear(), gm.seg.getMonth() + (gm.seg.getDate() === 1 ? 0 : 1), 1)) : primeiro;
+    var html = controlosMes(gm) + '<div class="tmh">';
+    var INICIAIS = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'];
+    for (g = 0; g < 7; g++) html += '<div>' + INICIAIS[g] + '</div>';
+    html += '</div><div class="tgrid">';
+    for (w = 0; w < gm.semanas; w++) {
+      html += '<div class="twk">';
+      for (g = 0; g < 7; g++) {
+        d = addDays(gm.seg, w * 7 + g);
+        k = dayKey(d);
+        var evs = onDay(idx.de(k), k), pontos = '';
+        for (var i = 0; i < evs.length && i < 4; i++) {
+          pontos += i === 3 && evs.length > 4 ? '<i class="dmais">+</i>' :
+            '<i class="' + personClass(evs[i].pessoa) + (prioritario(evs[i]) ? ' prio' : '') + '"></i>';
+        }
+        html += '<button type="button" class="tcel' + (gm.mes >= 0 && d.getMonth() !== gm.mes ? ' fora' : '') +
+          (k < hoje ? ' past' : k === hoje ? ' today' : '') + (k === sel ? ' sel' : '') + '" data-dia="' + k + '"><b>' +
+          d.getDate() + '</b><span class="dots">' + pontos + '</span></button>';
+      }
+      html += '</div>';
+    }
+    var ds = parseDay(sel);
+    html += '</div>' + cabecaDia(ds, now, true) + cartoes(onDay(idx.de(sel), sel), sel, now, 'Livre');
+    return telVista('m', now, html);
+  }
+
+  // Próximo: Hoje, Amanhã, then the next 2 weeks grouped by day (same items as the TV panel).
+  function telB(feed, now) {
+    var idx = indice(eventos(feed)), k0 = dayKey(now), d1 = addDays(now, 1), k1 = dayKey(d1);
+    var html = cabecaDia(now, now) + cartoes(onDay(idx.de(k0), k0), k0, now, 'Sem eventos hoje') +
+      cabecaDia(d1, now) + cartoes(onDay(idx.de(k1), k1), k1, now, 'Sem eventos amanhã') +
+      '<h2 class="tsec">Próximas 2 semanas</h2>';
+    var items = itensProximos(idx, now);
+    if (!items.length) html += '<div class="livre">Nada marcado</div>';
+    for (var i = 0; i < items.length && i < MAX_TEL; i++) {
+      if (!i || items[i - 1].k !== items[i].k) html += '<h4 class="tdl">' + rotuloDia(items[i].d, now) + '</h4>';
+      html += cartao(items[i].e, items[i].k, now);
+    }
+    if (items.length > MAX_TEL) html += '<div class="mais">+' + (items.length - MAX_TEL) + '</div>';
+    return telVista('b', now, html);
+  }
+
+  // Pessoas: a selector of the people (Core.PESSOAS order) and the selected one's events.
+  function telC(feed, now, pessoa) {
+    var p, nome = Core.PESSOAS[0].nome;
+    for (p = 0; p < Core.PESSOAS.length; p++) if (Core.PESSOAS[p].nome === pessoa) nome = pessoa;
+    var html = '<div class="tps">';
+    for (p = 0; p < Core.PESSOAS.length; p++) {
+      var n = Core.PESSOAS[p].nome, pc = personClass(n);
+      html += '<button type="button" id="t' + pc + '" class="tpb ' + pc + (n === nome ? ' on' : '') +
+        '" data-pessoa="' + escape(n) + '">' + escape(n) + '</button>';
+    }
+    html += '</div>';
+    var items = itensPessoas(feed, now)[personClass(nome)] || [];
+    if (!items.length) html += '<div class="livre">Nada marcado</div>';
+    for (var i = 0; i < items.length && i < MAX_TEL; i++) {
+      if (!i || items[i - 1].k !== items[i].k) html += '<h4 class="tdl">' + rotuloDia(items[i].d, now) + '</h4>';
+      html += cartao(items[i].e, items[i].k, now);
+    }
+    if (items.length > MAX_TEL) html += '<div class="mais">+' + (items.length - MAX_TEL) + '</div>';
+    return telVista('c', now, html);
+  }
+
+  Ecra.LIMITES_MES = LIMITES_MES;
   Ecra.renderA = renderA;
   Ecra.renderM = renderM;
   Ecra.renderB = renderB;
   Ecra.renderC = renderC;
   Ecra.alertas = alertas;
   Ecra.escape = escape;
+  Ecra.telA = telA;
+  Ecra.telM = telM;
+  Ecra.telB = telB;
+  Ecra.telC = telC;
 })();

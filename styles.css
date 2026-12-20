@@ -38,7 +38,7 @@ html, body {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 /* app.js sets .slot to the buttons' measured width and moves #shell over it (see #shell) */
-.slot { -webkit-flex: none; flex: none; width: 15.6em; margin: 0 0.6em; }
+.slot { -webkit-flex: none; flex: none; width: 17.2em; margin: 0 0.6em; }
 .legend { -webkit-flex: none; flex: none; white-space: nowrap; }
 .clock { font-size: 2.6em; font-weight: 700; letter-spacing: -0.03em; line-height: 0.9; }
 .date { font-size: 1.12em; color: #c3c7d1; margin-left: 0.5em; }
@@ -62,6 +62,10 @@ html, body {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .ev.big .ev-t { font-weight: 700; }
+/* Two-line title boxes (.cl): wrap, at most two whole lines; app.js ends a cut title with "…". */
+.cl { word-wrap: break-word; overflow-wrap: break-word; }
+.ev-t.cl { white-space: normal; text-overflow: clip; line-height: 1.2; max-height: 2.4em; }
+.ct { display: block; line-height: 1.2; }
 .ev.vazio { border-left-color: #333; background-color: #1d2027; color: #889; }
 .flag {
   float: right; font-size: 0.75em; font-weight: 700;
@@ -120,15 +124,15 @@ html, body {
   border: 1px solid #14161b; border-radius: 0.22em;
   padding: 0.04em 0.28em; overflow: hidden; line-height: 1.15;
 }
-.blk .h { opacity: 0.85; }
+.blk .h { font-weight: 400; opacity: 0.85; }
 .blk b { font-weight: 600; }
-.blk.curto { white-space: nowrap; text-overflow: ellipsis; }
 .blk.past { opacity: 0.45; }
 .blk .flag, .ad .flag {
   float: none; display: inline-block; vertical-align: 0.12em;
   background: #fff; color: #14161b; font-size: 0.66em; font-weight: 800;
   border-radius: 0.2em; padding: 0 0.3em; margin: 0 0.35em 0 0;
 }
+.blk .flag { display: table; margin: 0.12em 0 0.08em; line-height: 1.3; }
 .blk .mais { float: right; font-size: 0.75em; padding: 0 0.35em; margin: 0.1em 0 0 0.3em; background: #14161b; }
 .blk.prio { -webkit-box-shadow: inset 0 0 0 0.1em #fff; box-shadow: inset 0 0 0 0.1em #fff; }
 .nowl {
@@ -140,7 +144,27 @@ html, body {
   width: 0.7em; height: 0.7em; border-radius: 50%; background: #ea4335;
 }
 
-/* M: month, 5 weeks from this Monday */
+/* M: month (offset 0: 5 weeks from this Monday; otherwise a calendar month) */
+.mt {
+  display: -webkit-flex; display: flex;
+  -webkit-align-items: center; align-items: center;
+  margin: -0.4em 0 0.35em;
+}
+.mt-n {
+  -webkit-flex: 1 1 0; flex: 1 1 0; min-width: 0;
+  font-size: 1.3em; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.mt-b { -webkit-flex: none; flex: none; white-space: nowrap; }
+/* Month controls: at least ~6.5vh tall, for the Silk cursor from the sofa and touch. */
+.mb {
+  font: inherit; font-weight: 700; color: #eef0f4; background: #23262e;
+  border: 0.1em solid #3a3e49; border-radius: 0.45em;
+  height: 2.5em; min-width: 3em; padding: 0 0.8em; margin-left: 0.5em;
+  vertical-align: middle; cursor: pointer;
+}
+#m-prev, #m-next { font-size: 1.6em; height: 1.5625em; min-width: 2.2em; line-height: 1; padding: 0 0.3em; }
+.mb:focus { outline: 0.2em solid #f3b45a; outline-offset: 0.12em; }
+.mb[disabled] { opacity: 0.3; cursor: default; }
 .mh {
   display: -webkit-flex; display: flex;
   font-size: 0.9em; font-weight: 600; color: #9aa0ad;
@@ -158,7 +182,8 @@ html, body {
   border-right: 1px solid #2c303a; border-bottom: 1px solid #2c303a;
   padding: 0.15em 0.2em;
 }
-.cell.past { opacity: 0.4; }
+.cell.past, .cell.fora { opacity: 0.4; }
+.cell.fora.today { opacity: 1; }
 .cell.today { background: #1b212c; }
 .cell .n { font-size: 0.9em; font-weight: 600; color: #c3c7d1; height: 1.4em; line-height: 1.4em; }
 .cell.today .n b {
@@ -170,6 +195,7 @@ html, body {
   font-size: 0.84em; font-weight: 600; line-height: 1.25;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+.mc.cl { white-space: normal; text-overflow: clip; max-height: 2.5em; }
 .mc .h { font-weight: 400; opacity: 0.9; }
 .mc.prio { -webkit-box-shadow: inset 0 0 0 0.12em #fff; box-shadow: inset 0 0 0 0.12em #fff; }
 .more { font-size: 0.78em; color: #c3c7d1; font-weight: 600; margin-top: 0.1em; }
@@ -192,7 +218,7 @@ html, body {
 .pd {
   display: -webkit-flex; display: flex;
   -webkit-align-items: flex-start; align-items: flex-start;
-  background: #23262e; border-radius: 0.4em; padding: 0.3em 0.4em 0.05em; margin-bottom: 0.3em;
+  background: #23262e; border-radius: 0.4em; padding: 0.22em 0.4em 0.02em; margin-bottom: 0.22em;
 }
 .pd-l {
   -webkit-flex: none; flex: none; min-width: 5.3em; padding: 0.15em 0.4em 0 0;
@@ -201,15 +227,17 @@ html, body {
 .pd-e { -webkit-flex: 1 1 0; flex: 1 1 0; min-width: 0; }
 .ev.ch {
   display: inline-block; vertical-align: top; max-width: 100%;
-  padding: 0.15em 0.45em; margin: 0 0.3em 0.25em 0; border-left-width: 0.25em;
+  padding: 0.12em 0.45em; margin: 0 0.3em 0.2em 0; border-left-width: 0.25em;
   white-space: nowrap; text-overflow: ellipsis;
 }
+.ev.ch.cl { white-space: normal; text-overflow: clip; line-height: 1.25; max-height: 2.8em; } /* + padding */
+.ev.ch.cl .ev-t { white-space: normal; }
 .ev.ch .ev-t { display: inline; }
 .ev.ch .h { font-weight: 400; color: #dde; }
 .ev.ch b { font-weight: 700; }
 .ev.ch .flag {
-  float: none; display: inline-block; vertical-align: 0.1em;
-  background: #fff; color: #14161b; font-weight: 800; margin: 0 0.4em 0 0;
+  float: none; display: inline-block; vertical-align: middle;
+  background: #fff; color: #14161b; font-weight: 800; margin: 0 0.4em 0 0; line-height: 1.2;
 }
 
 /* C: one column per person, all their events from today grouped by day; app.js's fit pass hides
@@ -257,7 +285,7 @@ html, body {
    (it may grow with a browser minimum font size) and puts #shell exactly over it, so the buttons
    never cover the clock, date or legend. */
 #shell {
-  position: fixed; top: 5vh; left: 50%; width: 15.6em; margin-left: -7.8em;
+  position: fixed; top: 5vh; left: 50%; width: 17.2em; margin-left: -8.6em;
   padding-top: 0.45em; text-align: center; line-height: 1.2;
   font-size: 1.5vw;
 }
@@ -277,3 +305,105 @@ html, body {
   -webkit-justify-content: center; justify-content: center;
   font-size: 4vw; color: #aab;
 }
+
+/* ---- Phone layout: App.modo() → 'telemovel' (narrow portrait); app.js sets body.telemovel and
+   renders .vista-tel. The page scrolls; sizes in px; the view buttons become a bottom bar. ---- */
+body.telemovel { height: auto; }
+.vista-tel {
+  height: auto; overflow: visible; display: block;
+  padding: 12px 12px 84px; font-size: 16px; line-height: 1.25;
+  max-width: 720px; margin: 0 auto; /* portrait tablets: a centred column */
+}
+.vista-tel:after { content: ""; display: block; height: 0; height: env(safe-area-inset-bottom); }
+.ttop { margin-bottom: 4px; }
+.tw { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ttop .clock { font-size: 30px; letter-spacing: -0.02em; line-height: 1.1; }
+.ttop .date { font-size: 17px; margin-left: 8px; }
+.ttop .legend { text-align: left; font-size: 14px; color: #c3c7d1; margin-top: 4px; white-space: normal; }
+.ttop .legend span { margin: 0 14px 0 0; white-space: nowrap; }
+.tdh { font-size: 20px; margin: 18px 0 8px; }
+.tdh small { font-size: 15px; font-weight: 400; color: #9aa0ad; margin-left: 4px; }
+.tsec { font-size: 19px; color: #c3c7d1; margin: 26px 0 4px; }
+.tdl { font-size: 15px; font-weight: 700; color: #b4b9c4; margin: 12px 0 6px; }
+.livre { color: #8a909d; font-size: 15px; padding: 2px 0 6px; }
+.ev.tc {
+  font-size: 16px; border-left-width: 6px; border-radius: 8px;
+  padding: 9px 12px; margin-bottom: 8px; overflow: hidden;
+}
+.ev.tc.past { opacity: 0.45; }
+.tc .tm { font-size: 14px; color: #c9cdd6; }
+.tc .tt { font-size: 17px; font-weight: 600; }
+.tc .tt.cl { white-space: normal; line-height: 1.25; max-height: 2.5em; overflow: hidden; }
+.tc .tl { font-size: 14px; color: #aab0bd; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tc .flag {
+  font-size: 11px; letter-spacing: 0.04em; background: #eef0f4; color: #14161b;
+  border-radius: 4px; padding: 1px 6px; margin: 1px 0 0 8px;
+}
+.vista-tel .mais { font-size: 15px; }
+
+/* phone Mês: title row + ‹ Hoje › (48px), compact grid with dots, selected day below */
+.vista-tel .mt { margin: 10px 0 8px; }
+.vista-tel .mt-n { font-size: 19px; white-space: normal; }
+.vista-tel .mb { font-size: 15px; height: 48px; min-width: 48px; padding: 0 14px; margin-left: 8px; border-radius: 10px; }
+.vista-tel #m-prev, .vista-tel #m-next { font-size: 24px; height: 48px; min-width: 48px; padding: 0; }
+.tmh, .twk { display: -webkit-flex; display: flex; }
+.tmh div { -webkit-flex: 1 1 0; flex: 1 1 0; min-width: 0; text-align: center; font-size: 13px; color: #9aa0ad; padding-bottom: 4px; }
+.tcel {
+  -webkit-flex: 1 1 0; flex: 1 1 0; min-width: 0; height: 52px; padding: 5px 0 0;
+  font: inherit; font-size: 15px; font-weight: 600; color: #c3c7d1; text-align: center;
+  background: transparent; border: 0; border-top: 1px solid #2c303a; border-radius: 0; cursor: pointer;
+}
+.tcel b {
+  display: inline-block; width: 28px; height: 28px; line-height: 28px; border-radius: 14px;
+}
+.tcel.past, .tcel.fora { opacity: 0.4; }
+.tcel.today b { color: #8ab4f8; -webkit-box-shadow: inset 0 0 0 2px #8ab4f8; box-shadow: inset 0 0 0 2px #8ab4f8; }
+.tcel.sel b { background: #8ab4f8; color: #14161b; }
+.tcel:focus { outline: 2px solid #f3b45a; outline-offset: -2px; }
+.dots { display: block; height: 9px; margin-top: 2px; line-height: 0; }
+.dots i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin: 0 1px; background: #888; }
+.dots i.prio { -webkit-box-shadow: 0 0 0 1.5px #fff; box-shadow: 0 0 0 1.5px #fff; }
+.dots .dmais {
+  width: auto; height: 9px; border-radius: 0; background: transparent; color: #c3c7d1;
+  font-size: 11px; font-style: normal; font-weight: 700; line-height: 7px; vertical-align: top;
+}
+.dots .p-luis { background: #2f6fd6; }
+.dots .p-julia { background: #e08a12; }
+.dots .p-beatriz { background: #c2408a; }
+.dots .p-familia { background: #3d9a6a; }
+
+/* phone Pessoas: person selector (selected filled, others outlined) */
+.tps { display: -webkit-flex; display: flex; margin: 10px 0 4px; }
+.tpb {
+  -webkit-flex: 1 1 0; flex: 1 1 0; min-width: 0; height: 48px; margin: 0 3px;
+  font: inherit; font-size: 15px; font-weight: 700; color: #c3c7d1; background: transparent;
+  border: 2px solid #555; border-radius: 10px; cursor: pointer;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 2px;
+}
+.tps .tpb:first-child { margin-left: 0; }
+.tps .tpb:last-child { margin-right: 0; }
+.tpb:focus { outline: 2px solid #f3b45a; outline-offset: 2px; }
+.tpb.p-luis { color: #6f9df0; border-color: #2f6fd6; }
+.tpb.p-julia { color: #f0a53a; border-color: #e08a12; }
+.tpb.p-beatriz { color: #e06bb0; border-color: #c2408a; }
+.tpb.p-familia { color: #5fc08e; border-color: #3d9a6a; }
+.tpb.on { color: #fff; }
+.tpb.on.p-luis { background: #2a62bd; }
+.tpb.on.p-julia { background: #a8650b; }
+.tpb.on.p-beatriz { background: #a83577; }
+.tpb.on.p-familia { background: #2c7850; }
+
+/* phone bottom bar: the view buttons, equal width, 48px; safe area below them */
+body.telemovel #shell {
+  top: auto; bottom: 0; left: 0; right: 0; width: auto; margin-left: 0; z-index: 200;
+  padding-top: 0; padding-bottom: 0; padding-bottom: env(safe-area-inset-bottom);
+  font-size: 15px; background: #1d2027; border-top: 1px solid #343842;
+}
+body.telemovel .nav { display: -webkit-flex; display: flex; padding: 8px 5px; white-space: normal; }
+body.telemovel .nav button {
+  -webkit-flex: 1 1 0; flex: 1 1 0; min-width: 0; height: 48px; margin: 0 3px; padding: 0 2px;
+  font-size: 15px; border: 0; border-radius: 10px; background: transparent;
+  overflow: hidden; text-overflow: ellipsis;
+}
+body.telemovel .nav button.on { background: #eef0f4; color: #14161b; }
+body.telemovel .estado { margin: -4px 0 0; padding: 0 0 6px; font-size: 13px; }

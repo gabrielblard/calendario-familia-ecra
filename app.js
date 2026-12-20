@@ -72,9 +72,10 @@ var App = App || {};
 
   // Pure decision: itens [{prio, grupo}] in display order (all visible at first), base = "+N"
   // already counted by the renderer, cabe(estado) -> true when that state fits. Hides from the end,
-  // never a priority item while a non-priority one is visible. estado = {visivel: bool[],
+  // never a priority item while a non-priority one is visible — unless cronologico: then strictly
+  // from the end (a later day never stays while an earlier one is cut). estado = {visivel: bool[],
   // grupos: bool[] (group has a visible item), resto}. At most itens.length + 1 calls to cabe.
-  function fitPlan(itens, base, cabe) {
+  function fitPlan(itens, base, cabe, cronologico) {
     var n = itens.length, visivel = [], i;
     for (i = 0; i < n; i++) visivel.push(true);
     function estado() {
@@ -90,7 +91,7 @@ var App = App || {};
     for (var passo = 0; passo <= n; passo++) {
       if (cabe(estado())) break;
       var alvo = -1;
-      for (i = n - 1; i >= 0 && alvo < 0; i--) if (visivel[i] && !itens[i].prio) alvo = i;
+      if (!cronologico) for (i = n - 1; i >= 0 && alvo < 0; i--) if (visivel[i] && !itens[i].prio) alvo = i;
       for (i = n - 1; i >= 0 && alvo < 0; i--) if (visivel[i]) alvo = i;
       if (alvo < 0) break;
       visivel[alvo] = false;
@@ -130,7 +131,68 @@ var App = App || {};
     aplicar(fitPlan(itens, base, function (e) {
       aplicar(e);
       return box.scrollHeight <= box.clientHeight;
-    }));
+    }, temClasse(box, 'fit-cron')));
+  }
+
+  // Longest prefix of texto (+ "…") for which cabe(candidate) is true; texto itself when it fits.
+  // Binary search: about log2(length) calls to cabe.
+  var RETIC = '\u2026';
+  function encurtar(texto, cabe) {
+    texto = String(texto);
+    if (cabe(texto)) return texto;
+    var lo = 0, hi = texto.length - 1, melhor = RETIC;
+    while (lo <= hi) {
+      var n = (lo + hi) >> 1, s = texto.slice(0, n).replace(/[\s,.;:\u2013-]+$/, '') + RETIC;
+      if (cabe(s)) { melhor = s; lo = n + 1; } else hi = n - 1;
+    }
+    return melhor;
+  }
+
+  function caixaCl(el) {
+    var p = el;
+    while (p && !temClasse(p, 'cl')) p = p.parentNode;
+    return p;
+  }
+
+  // Two-line titles: in each .cl box (the .cl-t itself or an ancestor) that overflows, the extras
+  // (.cl-x, e.g. an A block's time) are hidden, then the title is cut to fit with "…" (the full
+  // title kept in data-t; everything restored first on every pass). Hidden boxes are skipped.
+  function reticencias(root) {
+    var els = porClasse(root, 'cl-t'), extras = porClasse(root, 'cl-x'), cortar = [], i;
+    for (i = 0; i < extras.length; i++) extras[i].style.display = '';
+    for (i = 0; i < els.length; i++) {
+      var orig = els[i].getAttribute('data-t');
+      if (orig !== null) els[i].textContent = orig;
+    }
+    for (i = 0; i < els.length; i++) {
+      var box = caixaCl(els[i]);
+      if (box && box.clientHeight && !cabeNaCaixa(box)) cortar.push([els[i], box]);
+    }
+    for (i = 0; i < cortar.length; i++) {
+      try { cortarUm(cortar[i][0], cortar[i][1]); } catch (e) { /* keep the clipped title */ }
+    }
+  }
+  function cabeNaCaixa(box) {
+    return box.scrollHeight <= box.clientHeight + 1 && !(box.scrollWidth > box.clientWidth + 1);
+  }
+  function cortarUm(el, box) {
+    var extras = porClasse(box, 'cl-x');
+    for (var i = 0; i < extras.length; i++) extras[i].style.display = 'none';
+    if (cabeNaCaixa(box)) return;
+    var texto = el.textContent;
+    el.setAttribute('data-t', texto);
+    el.textContent = encurtar(texto, function (s) {
+      el.textContent = s;
+      return cabeNaCaixa(box);
+    });
+  }
+
+  // Layout mode — the one place it is decided: phone layout ('telemovel') on portrait viewports
+  // under 900 CSS px wide (phones; portrait tablets read better as a list than as a tiny TV
+  // layout), TV layout otherwise (TVs, Echo Show, landscape phones and tablets, wide portraits).
+  var LARGURA_TELEMOVEL = 900;
+  function modo(largura, altura) {
+    return largura > 0 && largura < LARGURA_TELEMOVEL && altura >= largura ? 'telemovel' : 'tv';
   }
 
   // Header: make .slot as wide as the view buttons really are, then put #shell exactly over it.
@@ -218,6 +280,15 @@ var App = App || {};
     var ok = false;
     var invalido = !s.chave;
     var seq = 0, applied = 0;
+    // Mês: month offset (memory only), reset when leaving the view or when the date changes.
+    var mes = 0, diaVisto = null;
+    // Phone: selected day in Mês (reset with the month) and selected person in Pessoas (session).
+    var diaSel = null, pessoaSel = null, modoVisto = 'tv';
+
+    function modoAgora() {
+      var de = doc.documentElement;
+      return modo(win.innerWidth || (de && de.clientWidth) || 0, win.innerHeight || (de && de.clientHeight) || 0);
+    }
 
     function now() { return new win.Date(); }
 
@@ -228,10 +299,18 @@ var App = App || {};
         el('nav').style.display = 'none';
         return;
       }
-      var renderers = { A: Ecra.renderA, M: Ecra.renderM, B: Ecra.renderB, C: Ecra.renderC };
+      modoVisto = modoAgora();
+      var tel = modoVisto === 'telemovel';
+      if (doc.body) doc.body.className = tel ? 'telemovel' : '';
+      var renderers = tel ? { A: Ecra.telA, M: telMes, B: Ecra.telB, C: telPessoas } :
+        { A: Ecra.renderA, M: renderMes, B: Ecra.renderB, C: Ecra.renderC };
       var t = now();
+      if (diaVisto !== null && diaVisto !== t.toDateString()) { mes = 0; diaSel = null; }
+      diaVisto = t.toDateString();
+      var foco = doc.activeElement && doc.activeElement.id;
       el('vista').innerHTML = renderers[vista](cache ? cache.feed : null, t);
       medir();
+      if (foco && /^m-/.test(foco)) focarMes([foco, 'm-hoje', 'm-prev', 'm-next']);
       el('estado').innerHTML = Ecra.escape(statusLine(cache ? new win.Date(cache.time) : null, ok, t));
       for (var i = 0; i < VISTAS.length; i++) {
         var b = el('b-' + VISTAS[i]), on = VISTAS[i] === vista;
@@ -240,13 +319,49 @@ var App = App || {};
       }
     }
 
+    function renderMes(feed, t) { return Ecra.renderM(feed, t, mes); }
+    function telMes(feed, t) { return Ecra.telM(feed, t, mes, diaSel); }
+    function telPessoas(feed, t) { return Ecra.telC(feed, t, pessoaSel); }
+
+    // The month controls are re-rendered with the view: give focus back to one that is enabled.
+    function focarMes(ids) {
+      for (var i = 0; i < ids.length; i++) {
+        var b = el(ids[i]);
+        if (b && !b.disabled && b.focus) { b.focus(); return; }
+      }
+    }
+
+    function mudarMes(n) {
+      var lim = Ecra.LIMITES_MES;
+      n = Math.max(lim.min, Math.min(lim.max, n));
+      if (n === mes) return;
+      mes = n;
+      diaSel = null;
+      render();
+    }
+
+    function controloMes(id) {
+      if (id === 'm-prev') mudarMes(mes - 1);
+      else if (id === 'm-next') mudarMes(mes + 1);
+      else if (id === 'm-hoje') mudarMes(0);
+    }
+
     // Measured layout after every render / resize: header buttons, then the fit lists.
     function medir() {
+      if (modoVisto === 'telemovel') {
+        // Bottom bar from the CSS: drop the TV placement; the page scrolls, so no fit pass.
+        var sh = el('shell');
+        if (sh) { sh.style.left = ''; sh.style.width = ''; sh.style.marginLeft = ''; }
+        try { reticencias(el('vista')); } catch (e) { /* titles stay clipped */ }
+        return;
+      }
       try { alinharBotoes(doc, el('vista')); } catch (e) { /* keep the CSS position */ }
       ajustar(el('vista'));
+      try { reticencias(el('vista')); } catch (e) { /* titles stay clipped */ }
     }
 
     function select(v) {
+      if (v !== 'M') { mes = 0; diaSel = null; }
       vista = v;
       storeSet(win, KEY_VISTA, v);
       render();
@@ -288,6 +403,19 @@ var App = App || {};
     }
     for (var i = 0; i < VISTAS.length; i++) wire(VISTAS[i]);
 
+    // Clicks inside the view: the month controls (#m-prev, #m-hoje, #m-next).
+    el('vista').onclick = function (e) {
+      e = e || win.event;
+      var t = e && (e.target || e.srcElement);
+      for (; t && t !== el('vista'); t = t.parentNode) {
+        if (t.id && /^m-/.test(t.id)) { if (!t.disabled) controloMes(t.id); return; }
+        var dia = t.getAttribute ? t.getAttribute('data-dia') : null;
+        if (dia) { diaSel = dia; render(); return; }
+        var pessoa = t.getAttribute ? t.getAttribute('data-pessoa') : null;
+        if (pessoa) { pessoaSel = pessoa; render(); return; }
+      }
+    };
+
     function focusedVista() {
       for (var i = 0; i < VISTAS.length; i++) if (doc.activeElement === el('b-' + VISTAS[i])) return VISTAS[i];
       return null;
@@ -297,12 +425,25 @@ var App = App || {};
     doc.addEventListener('keydown', function (e) {
       if (invalido) return;
       var k = e.key, c = e.keyCode;
+      var a = doc.activeElement, enter = k === 'Enter' || c === 13 || c === 23;
+      if (enter && a && a.id && /^m-/.test(a.id)) {
+        e.preventDefault();
+        if (!a.disabled) controloMes(a.id);
+        return;
+      }
+      // Mês: Down / Up = next / previous month (and the page must not scroll).
+      var dm = k === 'ArrowDown' || k === 'Down' || c === 40 ? 1 : k === 'ArrowUp' || k === 'Up' || c === 38 ? -1 : 0;
+      if (dm && vista === 'M' && modoVisto === 'tv') {
+        e.preventDefault();
+        mudarMes(mes + dm);
+        return;
+      }
       var delta = k === 'ArrowLeft' || k === 'Left' || c === 37 ? -1 : k === 'ArrowRight' || k === 'Right' || c === 39 ? 1 : 0;
       var f = focusedVista();
       if (delta) {
         e.preventDefault();
         el('b-' + (f ? nextVista(f, delta) : vista)).focus();
-      } else if ((k === 'Enter' || c === 13 || c === 23) && f) {
+      } else if (enter && f) {
         e.preventDefault();
         select(f);
       }
@@ -310,7 +451,14 @@ var App = App || {};
 
     // Window size changes (late viewport sizing, rotation, zoom): fit the lists again at once
     // (cheap: a few boxes, at most 60 items each).
-    if (win.addEventListener) win.addEventListener('resize', medir);
+    function redimensionar() {
+      if (modoAgora() !== modoVisto) render();
+      else medir();
+    }
+    if (win.addEventListener) {
+      win.addEventListener('resize', redimensionar);
+      win.addEventListener('orientationchange', redimensionar);
+    }
 
     render();
     if (invalido) return;
@@ -323,7 +471,11 @@ var App = App || {};
   App.statusLine = statusLine;
   App.parse = parse;
   App.nextVista = nextVista;
+  App.LARGURA_TELEMOVEL = LARGURA_TELEMOVEL;
+  App.modo = modo;
   App.fitPlan = fitPlan;
   App.ajustar = ajustar;
+  App.encurtar = encurtar;
+  App.reticencias = reticencias;
   App.start = start;
 })();
