@@ -8,7 +8,7 @@ var Ecra = Ecra || {};
   var MESES_CURTOS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
   var FLAGS = { teste: 'TESTE', consulta: 'CONSULTA' };
   // Visible items per B Hoje/Amanhã panel, A all-day row, M day cell, B next-2-weeks panel.
-  var MAX_COLUNA = 7, MAX_DIA_INTEIRO = 2, MAX_MES = 3;
+  var MAX_COLUNA = 7, MAX_DIA_INTEIRO = 3, MAX_MES = 3;
   // Fit lists (B "Próximas 2 semanas", C columns) emit up to MAX_FIT items; the page's fit pass
   // (App.ajustar) then hides what does not fit the box. C lists events up to today+MAX_DIAS_C, so
   // far-future items never push out near ones.
@@ -454,6 +454,114 @@ var Ecra = Ecra || {};
     return porNivel(sorted(out));
   }
 
+  // ---- Semana all-day area: spanning bars, "+N", thin routine lines ----
+
+  // Pack spans [{de, ate (columns 0–6), e}] into at most max rows (default MAX_DIA_INTEIRO): each in
+  // the first row where its columns are free, placed teste/consulta first, then ordinary (routine
+  // last), longer spans first, then earlier start, then the given order. Rows list their items by
+  // column; mais[c] counts the hidden items covering column c. Pure.
+  function empacotar(items, max) {
+    max = max || MAX_DIA_INTEIRO;
+    var ord = [], linhas = [], ocup = [], mais = [0, 0, 0, 0, 0, 0, 0], i, r, c;
+    for (i = 0; i < (items || []).length; i++) ord.push({ x: items[i], i: i });
+    ord.sort(function (a, b) {
+      return nivel(a.x.e) - nivel(b.x.e) || (b.x.ate - b.x.de) - (a.x.ate - a.x.de) || a.x.de - b.x.de || a.i - b.i;
+    });
+    for (i = 0; i < ord.length; i++) {
+      var x = ord[i].x, livre = -1;
+      for (r = 0; r < max && livre < 0; r++) {
+        var ok = true;
+        for (c = x.de; c <= x.ate; c++) if (ocup[r] && ocup[r][c]) ok = false;
+        if (ok) livre = r;
+      }
+      if (livre < 0) {
+        for (c = x.de; c <= x.ate; c++) mais[c]++;
+        continue;
+      }
+      if (!ocup[livre]) { ocup[livre] = []; linhas[livre] = []; }
+      for (c = x.de; c <= x.ate; c++) ocup[livre][c] = true;
+      linhas[livre].push(x);
+    }
+    for (r = 0; r < linhas.length; r++) linhas[r].sort(function (a, b) { return a.de - b.de; });
+    return { linhas: linhas, mais: mais };
+  }
+
+  // Columns a..b (b exclusive) as a % of the 7 columns, from rounded edges so a row sums to 100%.
+  function pctCols(a, b) {
+    var borda = function (c) { return Math.round(c * 100000 / 7) / 1000; };
+    return (borda(b) - borda(a)).toFixed(3) + '%';
+  }
+
+  // One row of the all-day area: spacers and bars with % widths (no absolute positioning, so the
+  // row's height follows its text, minimum font sizes included).
+  function linhaAd(itens, desenho) {
+    var h = '<div class="adl">', col = 0;
+    for (var i = 0; i < itens.length; i++) {
+      var x = itens[i];
+      if (x.de > col) h += '<div class="ads" style="width:' + pctCols(col, x.de) + '"></div>';
+      h += '<div class="adb" style="width:' + pctCols(x.de, x.ate + 1) + '" data-de="' + x.de + '" data-ate="' + x.ate + '">' +
+        desenho(x) + '</div>';
+      col = x.ate + 1;
+    }
+    return h + '</div>';
+  }
+
+  // The spans of the week's all-day events (all-day, 24 h+, carried over from an earlier day): one
+  // per event and run of consecutive days; antes/depois when it continues outside the 7 days.
+  function spansSemana(idx, dias) {
+    var spans = [], abertos = [], i, j;
+    for (i = 0; i < dias.length; i++) {
+      var lst = diaInteiro(idx.de(dias[i].k), dias[i].k), novos = [];
+      for (j = 0; j < lst.length; j++) {
+        var e = lst[j], s = null;
+        for (var a = 0; a < abertos.length && !s; a++) if (abertos[a].e === e) s = abertos[a];
+        if (s) s.ate = i;
+        else {
+          s = { de: i, ate: i, e: e };
+          spans.push(s);
+        }
+        novos.push(s);
+      }
+      abertos = novos;
+    }
+    var k0 = dias[0].k, k6 = dias[dias.length - 1].k;
+    for (i = 0; i < spans.length; i++) {
+      var x = spans[i], ini = startDay(x.e), fim = endDay(x.e);
+      // a timed event's first day is in the grid, not the all-day area
+      if (isTimed(x.e) && !longo(x.e)) ini = dayKey(addDays(parseDay(ini), 1));
+      x.antes = x.de === 0 && ini < k0;
+      x.depois = x.ate === dias.length - 1 && fim > k6;
+    }
+    return spans;
+  }
+
+  var MAX_ROTINA = 2;
+  function areaDiaInteiro(idx, dias) {
+    var spans = spansSemana(idx, dias), barras = [], rotinas = [], i, h = '';
+    for (i = 0; i < spans.length; i++) (spans[i].e.tipo === 'escola' ? rotinas : barras).push(spans[i]);
+    if (!spans.length) return '';
+    var pb = empacotar(barras), pr = empacotar(rotinas, MAX_ROTINA);
+    var bordas = function (x) { return (x.antes ? ' ad-a' : '') + (x.depois ? ' ad-d' : ''); };
+    for (i = 0; i < pb.linhas.length; i++) {
+      h += linhaAd(pb.linhas[i], function (x) {
+        return '<div class="ad ' + personClass(x.e.pessoa) + (prioritario(x.e) ? ' prio' : '') + bordas(x) + '">' +
+          flagHtml(x.e) + escape(x.e.titulo) + '</div>';
+      });
+    }
+    var algum = false, m = '<div class="adl adm">';
+    for (i = 0; i < 7; i++) {
+      m += '<div class="adx" style="width:' + pctCols(i, i + 1) + '">' + (pb.mais[i] ? '<span class="mais">+' + pb.mais[i] + '</span>' : '') + '</div>';
+      if (pb.mais[i]) algum = true;
+    }
+    if (algum) h += m + '</div>';
+    for (i = 0; i < pr.linhas.length; i++) {
+      h += linhaAd(pr.linhas[i], function (x) {
+        return '<div class="adr ' + personClass(x.e.pessoa) + bordas(x) + '">' + escape(x.e.titulo) + '</div>';
+      });
+    }
+    return '<div class="g-ad"><div class="gut"></div><div class="ada">' + h + '</div></div>';
+  }
+
   // Hour range of the grid: whole hours from the earliest start to the latest end + 1 h (and past
   // every drawn block), at least SPAN_MIN hours (widened earlier down to H_INI, then later);
   // H_INI–H_FIM when nothing is timed.
@@ -494,7 +602,7 @@ var Ecra = Ecra || {};
       h0 = f.h0; h1 = f.h1;
     }
 
-    var hd = '<div class="g-hd"><div class="gut"></div>', ad = '<div class="g-ad"><div class="gut"></div>';
+    var hd = '<div class="g-hd"><div class="gut"></div>', ad = areaDiaInteiro(idx, dias);
     // .sonda: an invisible two-line block the page measures to set the minimum (App.minimoBloco).
     var corpo = '<div class="g-body"><div class="sonda" aria-hidden="true"><b>Ag</b><br><b>Ag</b></div><div class="gut">', linhas = '';
     for (j = h0; j <= h1; j++) {
@@ -508,21 +616,13 @@ var Ecra = Ecra || {};
       if (tps[i]) comTempo = true;
     }
     for (i = 0; i < 7; i++) {
-      var dia = dias[i], cls = (i === 0 ? ' today' : '') + tom(onDay(idx.de(dia.k), dia.k));
+      // the day's tone washes the header cell only
+      var dia = dias[i], cls = i === 0 ? ' today' : '';
       // the forecast on its own line under the label, on every day when any of the 7 has one
       // number + weekday on every day; "· Hoje"/"· Amanhã" an optional cue (.opc) the page drops first
-      hd += '<div class="dh' + cls + '"><b>' + dia.d.getDate() + '</b> ' + DIAS_CURTOS[dia.d.getDay()] +
+      hd += '<div class="dh' + cls + tom(onDay(idx.de(dia.k), dia.k)) + '"><b>' + dia.d.getDate() + '</b> ' + DIAS_CURTOS[dia.d.getDay()] +
         (i < 2 ? '<span class="opc"> · ' + (i === 0 ? 'Hoje' : 'Amanhã') + '</span>' : '') +
         (comTempo ? '<div class="dh-tp">' + tps[i] + '</div>' : '') + '</div>';
-      // up to 3 items show; past 3, two and "+N" (so the row never needs more than ~3 lines)
-      var tudo = diaInteiro(idx.de(dia.k), dia.k);
-      var c = cap(tudo, tudo.length <= MAX_DIA_INTEIRO + 1 ? MAX_DIA_INTEIRO + 1 : MAX_DIA_INTEIRO, proprio);
-      ad += '<div class="adc' + cls + '">';
-      for (j = 0; j < c.shown.length; j++) {
-        var e = c.shown[j];
-        ad += '<div class="ad ' + personClass(e.pessoa) + rot(e) + '">' + flagHtml(e) + escape(e.titulo) + '</div>';
-      }
-      ad += maisHtml(c.resto) + '</div>';
       corpo += '<div class="dc' + cls + '">' + linhas;
       lanes(dia.bl, minimo / 2);
       for (j = 0; j < dia.bl.length; j++) {
@@ -542,7 +642,7 @@ var Ecra = Ecra || {};
       }
       corpo += '</div>';
     }
-    return vista('a', now, '<div class="grid">' + hd + '</div>' + ad + '</div>' + corpo + '</div></div>', linhaSeguir(feed, now));
+    return vista('a', now, '<div class="grid">' + hd + '</div>' + ad + corpo + '</div></div>', linhaSeguir(feed, now));
   }
 
   function mesOffset(o) {
@@ -882,6 +982,7 @@ var Ecra = Ecra || {};
   Ecra.aSeguir = aSeguir;
   Ecra.tomDoDia = tomDoDia;
   Ecra.tempoIcone = tempoIcone;
+  Ecra.empacotar = empacotar;
   Ecra.escape = escape;
   Ecra.telA = telA;
   Ecra.telM = telM;

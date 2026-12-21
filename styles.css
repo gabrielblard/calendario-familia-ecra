@@ -120,11 +120,11 @@ html, body {
 }
 .g-hd, .g-ad, .g-body { display: -webkit-flex; display: flex; }
 .gut { -webkit-flex: none; flex: none; width: 2.2em; position: relative; }
-.dh, .adc, .dc {
+.dh, .dc {
   -webkit-flex: 1 1 0; flex: 1 1 0; min-width: 0;
   border-left: 1px solid #212427; position: relative;
 }
-.dh, .adc { border-left-color: transparent; }
+.dh { border-left-color: transparent; }
 .dh {
   padding: 0 0.25em 0.35em 0.4em; color: #8a92a0; font-size: 0.95em;
   white-space: nowrap; overflow: hidden;
@@ -140,15 +140,30 @@ html, body {
 .dh-tp { white-space: nowrap; overflow: hidden; line-height: 1.3; padding-top: 0.1em; }
 .dh .tp { font-size: 0.9em; }
 .dh .tp .ti { width: 1.2em; height: 1.2em; margin-right: 0.06em; }
-.g-ad { border-bottom: 1px solid #212427; min-height: 1.1em; }
-.adc { padding: 0 0.2em 0.3em; }
+.g-ad { display: -webkit-flex; display: flex; border-bottom: 1px solid #212427; }
+/* all-day area (Ecra.empacotar): rows of spacers and bars with % widths of the 7 columns */
+.ada { -webkit-flex: 1 1 0; flex: 1 1 0; min-width: 0; padding: 0.15em 0 0.25em; }
+.adl { display: -webkit-flex; display: flex; }
+.ads, .adb, .adx { -webkit-flex: none; flex: none; min-width: 0; -webkit-box-sizing: border-box; box-sizing: border-box; }
+.adb { padding: 0 0.2em 0.15em; }
 .ad {
   border-left: 0.22em solid #8a92a0; background: #1d2127;
-  border-radius: 0.25em; padding: 0.05em 0.35em; margin-bottom: 0.15em;
+  border-radius: 0.25em; padding: 0.05em 0.35em;
   font-size: 0.9em; font-weight: 600;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.adc .mais { font-size: 0.75em; margin-top: 0; padding: 0 0.45em; }
+.ad.prio { border-left-width: 0.32em; }
+/* a bar that continues before / after the 7 days: square on that side */
+.ad-a { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.ad-d { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.adx { padding: 0 0.2em; }
+.adm .mais { font-size: 0.75em; margin: 0 0 0.1em; padding: 0 0.45em; }
+/* routine (escola) all-day: a thin dashed line in its routine colour, the title small and muted */
+.adr {
+  border-top: 2px dashed #3a3f47; margin-top: 0.25em; padding: 0.05em 0.3em 0;
+  font-size: 0.72em; line-height: 1.25; color: #8a92a0; font-weight: 400;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 .g-body {
   -webkit-flex: 1; flex: 1; min-height: 0; position: relative;
   margin-top: 0; margin-bottom: 0.45em;
@@ -299,7 +314,7 @@ html, body {
 .ev.big { border-left-width: 0.45em; }
 .ev.ch.big { border-left-width: 0.4em; }
 /* school routine (tipo escola): outline only, lower emphasis (border colours at the end) */
-.blk.rot, .ad.rot, .mc.rot, .ev.rot {
+.blk.rot, .mc.rot, .ev.rot {
   font-weight: 400;
   border-top: 1px dashed #3a3f47; border-right: 1px dashed #3a3f47; border-bottom: 1px dashed #3a3f47;
 }
@@ -330,8 +345,12 @@ html, body {
 .rot.p-julia { border-color: #745327; color: #c7b7a1; }
 .rot.p-beatriz { border-color: #723a58; color: #c6abb9; }
 .rot.p-familia { border-color: #2c604b; color: #a4bdb3; }
+.adr.p-luis { border-color: #31507a; color: #a6b5c9; }
+.adr.p-julia { border-color: #745327; color: #c7b7a1; }
+.adr.p-beatriz { border-color: #723a58; color: #c6abb9; }
+.adr.p-familia { border-color: #2c604b; color: #a4bdb3; }
 /* routine: "no fill" = the colour behind it, opaque, so a block it overlaps does not show through */
-.blk.rot, .ad.rot, .mc.rot, .ev.rot { background-color: #0f1216; }
+.blk.rot, .mc.rot, .ev.rot { background-color: #0f1216; }
 .dc.today .blk.rot, .cell.today .mc.rot { background-color: #171a1e; }
 .panel .ev.rot { background-color: #161a20; }
 .legend .p-luis:before, .seg.p-luis i { background: #5b9cf5; }
@@ -349,28 +368,28 @@ html, body {
 
 /* the day's tone (Ecra.tomDoDia): a day with an all-day event takes its person's colour as a
    wash — 9% of the colour over #0f1216 (13% on today, so today still reads), far from the 20%
-   event fill; hairlines in a washed column are white 7.5% over the wash; routine blocks (opaque
-   "no fill") take the wash too. */
-.dh.tom-luis, .adc.tom-luis, .dc.tom-luis, .cell.tom-luis, .tcel.tom-luis { background-color: #161e2a; }
-.dc.tom-luis .blk.rot, .adc.tom-luis .ad.rot, .cell.tom-luis .mc.rot { background-color: #161e2a; }
-.dh.today.tom-luis, .adc.today.tom-luis, .dc.today.tom-luis, .cell.today.tom-luis, .tcel.today.tom-luis, .dc.today.tom-luis .blk.rot, .adc.today.tom-luis .ad.rot, .cell.today.tom-luis .mc.rot { background-color: #192433; }
-.dc.tom-luis, .dc.tom-luis .hl, .cell.tom-luis { border-color: #272f3a; }
-.dc.today.tom-luis, .dc.today.tom-luis .hl, .cell.today.tom-luis { border-color: #2a3442; }
-.dh.tom-julia, .adc.tom-julia, .dc.tom-julia, .cell.tom-julia, .tcel.tom-julia { background-color: #231f19; }
-.dc.tom-julia .blk.rot, .adc.tom-julia .ad.rot, .cell.tom-julia .mc.rot { background-color: #231f19; }
-.dh.today.tom-julia, .adc.today.tom-julia, .dc.today.tom-julia, .cell.today.tom-julia, .tcel.today.tom-julia, .dc.today.tom-julia .blk.rot, .adc.today.tom-julia .ad.rot, .cell.today.tom-julia .mc.rot { background-color: #2c251b; }
-.dc.tom-julia, .dc.tom-julia .hl, .cell.tom-julia { border-color: #34302a; }
-.dc.today.tom-julia, .dc.today.tom-julia .hl, .cell.today.tom-julia { border-color: #3c352c; }
-.dh.tom-beatriz, .adc.tom-beatriz, .dc.tom-beatriz, .cell.tom-beatriz, .tcel.tom-beatriz { background-color: #231a23; }
-.dc.tom-beatriz .blk.rot, .adc.tom-beatriz .ad.rot, .cell.tom-beatriz .mc.rot { background-color: #231a23; }
-.dh.today.tom-beatriz, .adc.today.tom-beatriz, .dc.today.tom-beatriz, .cell.today.tom-beatriz, .tcel.today.tom-beatriz, .dc.today.tom-beatriz .blk.rot, .adc.today.tom-beatriz .ad.rot, .cell.today.tom-beatriz .mc.rot { background-color: #2b1e29; }
-.dc.tom-beatriz, .dc.tom-beatriz .hl, .cell.tom-beatriz { border-color: #342b34; }
-.dc.today.tom-beatriz, .dc.today.tom-beatriz .hl, .cell.today.tom-beatriz { border-color: #3b2f39; }
-.dh.tom-familia, .adc.tom-familia, .dc.tom-familia, .cell.tom-familia, .tcel.tom-familia { background-color: #152221; }
-.dc.tom-familia .blk.rot, .adc.tom-familia .ad.rot, .cell.tom-familia .mc.rot { background-color: #152221; }
-.dh.today.tom-familia, .adc.today.tom-familia, .dc.today.tom-familia, .cell.today.tom-familia, .tcel.today.tom-familia, .dc.today.tom-familia .blk.rot, .adc.today.tom-familia .ad.rot, .cell.today.tom-familia .mc.rot { background-color: #172825; }
-.dc.tom-familia, .dc.tom-familia .hl, .cell.tom-familia { border-color: #273332; }
-.dc.today.tom-familia, .dc.today.tom-familia .hl, .cell.today.tom-familia { border-color: #283835; }
+   event fill. Semana: the day's header cell only (the all-day area and the hour grid stay plain);
+   Mês: the cell, hairlines white 7.5% over the wash, routine chips (opaque "no fill") take it too. */
+.dh.tom-luis, .cell.tom-luis, .tcel.tom-luis { background-color: #161e2a; }
+.cell.tom-luis .mc.rot { background-color: #161e2a; }
+.dh.today.tom-luis, .cell.today.tom-luis, .tcel.today.tom-luis, .cell.today.tom-luis .mc.rot { background-color: #192433; }
+.cell.tom-luis { border-color: #272f3a; }
+.cell.today.tom-luis { border-color: #2a3442; }
+.dh.tom-julia, .cell.tom-julia, .tcel.tom-julia { background-color: #231f19; }
+.cell.tom-julia .mc.rot { background-color: #231f19; }
+.dh.today.tom-julia, .cell.today.tom-julia, .tcel.today.tom-julia, .cell.today.tom-julia .mc.rot { background-color: #2c251b; }
+.cell.tom-julia { border-color: #34302a; }
+.cell.today.tom-julia { border-color: #3c352c; }
+.dh.tom-beatriz, .cell.tom-beatriz, .tcel.tom-beatriz { background-color: #231a23; }
+.cell.tom-beatriz .mc.rot { background-color: #231a23; }
+.dh.today.tom-beatriz, .cell.today.tom-beatriz, .tcel.today.tom-beatriz, .cell.today.tom-beatriz .mc.rot { background-color: #2b1e29; }
+.cell.tom-beatriz { border-color: #342b34; }
+.cell.today.tom-beatriz { border-color: #3b2f39; }
+.dh.tom-familia, .cell.tom-familia, .tcel.tom-familia { background-color: #152221; }
+.cell.tom-familia .mc.rot { background-color: #152221; }
+.dh.today.tom-familia, .cell.today.tom-familia, .tcel.today.tom-familia, .cell.today.tom-familia .mc.rot { background-color: #172825; }
+.cell.tom-familia { border-color: #273332; }
+.cell.today.tom-familia { border-color: #283835; }
 
 /* daily forecast (Feed.tempo): icon, max° (normal weight), min° muted, rain % from 50% */
 .tp { white-space: nowrap; font-size: 0.85em; font-weight: 400; color: #e8ebf0; letter-spacing: 0; }
