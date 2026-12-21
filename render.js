@@ -510,8 +510,9 @@ var Ecra = Ecra || {};
     for (i = 0; i < 7; i++) {
       var dia = dias[i], cls = (i === 0 ? ' today' : '') + tom(onDay(idx.de(dia.k), dia.k));
       // the forecast on its own line under the label, on every day when any of the 7 has one
-      hd += '<div class="dh' + cls + '"><b>' + dia.d.getDate() + '</b> ' +
-        (i === 0 ? 'Hoje' : i === 1 ? 'Amanhã' : DIAS_CURTOS[dia.d.getDay()]) +
+      // number + weekday on every day; "· Hoje"/"· Amanhã" an optional cue (.opc) the page drops first
+      hd += '<div class="dh' + cls + '"><b>' + dia.d.getDate() + '</b> ' + DIAS_CURTOS[dia.d.getDay()] +
+        (i < 2 ? '<span class="opc"> · ' + (i === 0 ? 'Hoje' : 'Amanhã') + '</span>' : '') +
         (comTempo ? '<div class="dh-tp">' + tps[i] + '</div>' : '') + '</div>';
       // up to 3 items show; past 3, two and "+N" (so the row never needs more than ~3 lines)
       var tudo = diaInteiro(idx.de(dia.k), dia.k);
@@ -616,7 +617,7 @@ var Ecra = Ecra || {};
   }
 
   function panel(cls, titulo, corpo, tp) {
-    return '<div class="panel' + (cls ? ' ' + cls : '') + '"><h3>' + titulo + (tp || '') + '</h3>' + corpo + '</div>';
+    return '<div class="panel' + (cls ? ' ' + cls : '') + '"><h3>' + (tp || '') + titulo + '</h3>' + corpo + '</div>';
   }
 
   // A "Hoje"/"Amanhã" panel: up to MAX_COLUNA cards, a fit box (two-line titles may need fewer).
@@ -659,13 +660,16 @@ var Ecra = Ecra || {};
     return html + '</div></div>' + fitMais(c.resto);
   }
 
+  // Muted date after a Próximo panel title ("Hoje quarta 11"); the page drops it first when short.
+  function dataOpc(d) { return '<small class="opc"> ' + DIAS[d.getDay()] + ' ' + d.getDate() + '</small>'; }
+
   function renderB(feed, now) {
     var idx = indice(eventos(feed)), k0 = dayKey(now), k1 = dayKey(addDays(now, 1));
     var hoje = onDay(idx.de(k0), k0), amanha = onDay(idx.de(k1), k1), tempo = indiceTempo(feed);
     var up = proximos(idx, now);
     var html = '<div class="cols">' +
-      lista('Hoje', hoje, 'Sem eventos hoje', tempoHtml(tempo.de(k0))) +
-      lista('Amanhã', amanha, 'Sem eventos amanhã', tempoHtml(tempo.de(k1))) +
+      lista('Hoje' + dataOpc(now), hoje, 'Sem eventos hoje', tempoHtml(tempo.de(k0))) +
+      lista('Amanhã' + dataOpc(addDays(now, 1)), amanha, 'Sem eventos amanhã', tempoHtml(tempo.de(k1))) +
       panel('up fit fit-cron', 'Próximas 2 semanas', up) +
       '</div>';
     return vista('b', now, html, linhaSeguir(feed, now));

@@ -126,7 +126,7 @@ html, body {
 }
 .dh, .adc { border-left-color: transparent; }
 .dh {
-  padding: 0 0.4em 0.35em; color: #8a92a0; font-size: 0.95em;
+  padding: 0 0.25em 0.35em 0.4em; color: #8a92a0; font-size: 0.95em;
   white-space: nowrap; overflow: hidden;
 }
 .dh > b {
@@ -136,6 +136,7 @@ html, body {
 }
 .dh.today > b { background: #e8ebf0; color: #0f1216; margin-left: 0; }
 /* the forecast line under the label (every day, so the all-day row starts level) */
+.dh .opc { color: #8a92a0; font-size: 0.8em; }
 .dh-tp { white-space: nowrap; overflow: hidden; line-height: 1.3; padding-top: 0.1em; }
 .dh .tp { font-size: 0.9em; }
 .dh .tp .ti { width: 1.2em; height: 1.2em; margin-right: 0.06em; }
@@ -377,7 +378,8 @@ html, body {
 .tp .ti { width: 1.3em; height: 1.3em; vertical-align: -0.3em; margin-right: 0.2em; }
 .tp-min { color: #8a92a0; }
 .tp-ch { color: #aebdca; font-size: 0.85em; }
-.panel h3 .tp { float: right; font-size: 0.72em; margin-top: 0.2em; }
+.panel h3 .tp { float: right; font-size: 0.72em; margin: 0.2em 0 0 0.45em; }
+.panel h3 .opc { font-size: 0.58em; font-weight: 400; color: #8a92a0; white-space: nowrap; }
 
 /* page shell (app.js): view tabs + status, fixed over the header's .slot. Same font size and
    default width as .slot; after each render/resize app.js sizes .slot to the tabs' real width

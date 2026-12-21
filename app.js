@@ -230,6 +230,35 @@ var App = App || {};
     return n;
   }
 
+  // Optional cues (.opc: Semana's "· Hoje"/"· Amanhã", Próximo's muted date): shown when they fit,
+  // else hidden. Semana headers (.dh) go together — both or neither; any other heading on its own
+  // (cut sideways, or made taller than without the cue).
+  function ajustarOpcionais(root) {
+    var opcs = porClasse(root, 'opc'), dias = [], i;
+    for (i = 0; i < opcs.length; i++) {
+      var c = opcs[i].parentNode;
+      if (temClasse(c, 'dh')) dias.push(opcs[i]);
+      else {
+        try { ajustarOpc([opcs[i]]); } catch (e) { /* keep it as rendered */ }
+      }
+    }
+    try { if (dias.length) ajustarOpc(dias); } catch (e) { /* keep it as rendered */ }
+  }
+  function ajustarOpc(opcs) {
+    var i, altos = [];
+    function mostrar(v) { for (var j = 0; j < opcs.length; j++) opcs[j].style.display = v ? '' : 'none'; }
+    mostrar(false);
+    for (i = 0; i < opcs.length; i++) altos.push(opcs[i].parentNode.offsetHeight);
+    mostrar(true);
+    for (i = 0; i < opcs.length; i++) {
+      var c = opcs[i].parentNode;
+      if (c.scrollWidth > c.clientWidth || (typeof altos[i] === 'number' && c.offsetHeight > altos[i] + 1)) {
+        mostrar(false);
+        return;
+      }
+    }
+  }
+
   // Every forecast .tp inside root, as one set: while any row overflows (cut sideways, or a floated
   // forecast pushed onto a second line), drop on EVERY day at once the min°, then the rain %, then
   // max° (icon alone), then the whole forecast — so all days always show the same parts. A
@@ -418,13 +447,13 @@ var App = App || {};
         // Bottom bar from the CSS: drop the TV placement; the page scrolls, so no fit pass.
         var sh = el('shell');
         if (sh) { sh.style.left = ''; sh.style.width = ''; sh.style.marginLeft = ''; }
-        try { ajustarTempo(el('vista')); } catch (e) { /* forecast stays as rendered */ }
+        try { ajustarOpcionais(el('vista')); ajustarTempo(el('vista')); } catch (e) { /* stays as rendered */ }
         try { reticencias(el('vista')); } catch (e) { /* titles stay clipped */ }
         return;
       }
       try { alinharBotoes(doc, el('vista')); } catch (e) { /* keep the CSS position */ }
       if (vista === 'A' && !remedir && medirMinimo()) return;
-      try { ajustarTempo(el('vista')); } catch (e) { /* forecast stays as rendered */ }
+      try { ajustarOpcionais(el('vista')); ajustarTempo(el('vista')); } catch (e) { /* stays as rendered */ }
       ajustar(el('vista'));
       try { reticencias(el('vista')); } catch (e) { /* titles stay clipped */ }
     }
@@ -566,6 +595,7 @@ var App = App || {};
   App.minimoBloco = minimoBloco;
   App.passosTempo = passosTempo;
   App.ajustarTempo = ajustarTempo;
+  App.ajustarOpcionais = ajustarOpcionais;
   App.modo = modo;
   App.fitPlan = fitPlan;
   App.ajustar = ajustar;
