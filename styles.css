@@ -126,20 +126,18 @@ html, body {
 }
 .dh, .adc { border-left-color: transparent; }
 .dh {
-  padding: 0 0.3em 0.35em 0.4em; color: #8a92a0; font-size: 0.95em;
+  padding: 0 0.4em 0.35em; color: #8a92a0; font-size: 0.95em;
   white-space: nowrap; overflow: hidden;
 }
-.dh > b, .dh-l > b {
-  display: inline-block; line-height: 1.4; padding: 0;
+.dh > b {
+  display: inline-block; line-height: 1.4; padding: 0 0.3em;
   border-radius: 0.7em; font-size: 1.25em; font-weight: 600; color: #e8ebf0; text-align: center;
-  margin: 0 0.05em 0 0;
+  margin: 0 0.05em 0 -0.3em;
 }
-.dh.today > b, .dh.today .dh-l > b { background: #e8ebf0; color: #0f1216; padding: 0 0.3em; }
-/* the header is a row: label (cut last) | forecast (app.js drops min°, then %, then all of it) */
-.dh { display: -webkit-flex; display: flex; -webkit-align-items: baseline; align-items: baseline; }
-.dh > b { margin-right: 0.3em; }
-.dh-l { -webkit-flex: 1 1 0; flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; }
-.dh .tp { -webkit-flex: none; flex: none; margin-left: 0.2em; font-size: 0.76em; }
+.dh.today > b { background: #e8ebf0; color: #0f1216; margin-left: 0; }
+/* the forecast line under the label (every day, so the all-day row starts level) */
+.dh-tp { white-space: nowrap; overflow: hidden; line-height: 1.3; padding-top: 0.1em; }
+.dh .tp { font-size: 0.9em; }
 .dh .tp .ti { width: 1.2em; height: 1.2em; margin-right: 0.06em; }
 .g-ad { border-bottom: 1px solid #212427; min-height: 1.1em; }
 .adc { padding: 0 0.2em 0.3em; }
@@ -495,6 +493,8 @@ body.telemovel { height: auto; }
 
 .vista-tel .tp { font-size: 15px; }
 .tdh .tp, .tdl .tp { float: right; line-height: 20px; }
+.tdl .tp { line-height: 17px; }
+.tdl .tp .ti { width: 17px; height: 17px; vertical-align: -3px; }
 .tdh, .tdl { overflow: hidden; } /* contains the floated forecast */
 .tdl .tp { font-weight: 400; }
 .ttop .tw .tp { font-size: 16px; margin-left: 10px; }

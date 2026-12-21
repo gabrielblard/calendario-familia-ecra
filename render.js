@@ -502,12 +502,17 @@ var Ecra = Ecra || {};
       linhas += '<div class="hl" style="top:' + pct((j - h0) * 60, span) + '"></div>';
     }
     corpo += '</div>';
+    var tps = [], comTempo = false;
+    for (i = 0; i < 7; i++) {
+      tps.push(tempoHtml(tempo.de(dias[i].k)));
+      if (tps[i]) comTempo = true;
+    }
     for (i = 0; i < 7; i++) {
       var dia = dias[i], cls = (i === 0 ? ' today' : '') + tom(onDay(idx.de(dia.k), dia.k));
-      var rotulo = '<b>' + dia.d.getDate() + '</b> ' + (i === 0 ? 'Hoje' : i === 1 ? 'Amanhã' : DIAS_CURTOS[dia.d.getDay()]);
-      var tp = tempoHtml(tempo.de(dia.k));
-      // with a forecast: label | forecast (the page drops min°, then %, then all of it if needed)
-      hd += '<div class="dh' + cls + '">' + (tp ? '<span class="dh-l">' + rotulo + '</span>' + tp : rotulo) + '</div>';
+      // the forecast on its own line under the label, on every day when any of the 7 has one
+      hd += '<div class="dh' + cls + '"><b>' + dia.d.getDate() + '</b> ' +
+        (i === 0 ? 'Hoje' : i === 1 ? 'Amanhã' : DIAS_CURTOS[dia.d.getDay()]) +
+        (comTempo ? '<div class="dh-tp">' + tps[i] + '</div>' : '') + '</div>';
       // up to 3 items show; past 3, two and "+N" (so the row never needs more than ~3 lines)
       var tudo = diaInteiro(idx.de(dia.k), dia.k);
       var c = cap(tudo, tudo.length <= MAX_DIA_INTEIRO + 1 ? MAX_DIA_INTEIRO + 1 : MAX_DIA_INTEIRO, proprio);

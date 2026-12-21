@@ -230,27 +230,46 @@ var App = App || {};
     return n;
   }
 
-  // Every forecast .tp inside root: while its row overflows (the row itself, or its .dh-l label is
-  // cut), drop the min°, then the rain %, then max° (icon alone), then the whole forecast; a
-  // .tpx-tudo row (phone clock)
-  // keeps all of it or nothing.
+  // Every forecast .tp inside root, as one set: while any row overflows (cut sideways, or a floated
+  // forecast pushed onto a second line), drop on EVERY day at once the min°, then the rain %, then
+  // max° (icon alone), then the whole forecast — so all days always show the same parts. A
+  // .tpx-tudo row (phone clock) is separate: all of it or nothing.
   function ajustarTempo(root) {
-    var tps = porClasse(root, 'tp');
-    for (var i = 0; i < tps.length; i++) {
-      try { ajustarUmTempo(tps[i]); } catch (e) { /* keep it as rendered */ }
+    var tps = porClasse(root, 'tp'), grupo = [], i;
+    for (i = 0; i < tps.length; i++) {
+      if (temClasse(tps[i].parentNode, 'tpx-tudo')) {
+        try { ajustarGrupo([tps[i]], true); } catch (e) { /* keep it as rendered */ }
+      } else grupo.push(tps[i]);
     }
+    try { if (grupo.length) ajustarGrupo(grupo, false); } catch (e) { /* keep it as rendered */ }
   }
-  function ajustarUmTempo(tp) {
-    var linha = tp.parentNode, rotulo = porClasse(linha, 'dh-l')[0];
-    var partes = temClasse(linha, 'tpx-tudo') ? [tp] : [porClasse(tp, 'tp-min')[0], porClasse(tp, 'tp-ch')[0], porClasse(tp, 'tp-max')[0], tp];
-    var mostrar = function (k) {
-      for (var j = 0; j < partes.length; j++) if (partes[j]) partes[j].style.display = j < k ? 'none' : '';
-    };
-    var corta = function (el) { return el && el.scrollWidth > el.clientWidth; };
-    mostrar(passosTempo(partes.length, function (k) {
-      mostrar(k);
-      return !corta(linha) && !corta(rotulo);
-    }));
+  function ajustarGrupo(tps, tudo) {
+    var PARTES = tudo ? [] : ['tp-min', 'tp-ch', 'tp-max'], n = PARTES.length + 1, linhas = [], i, j;
+    for (i = 0; i < tps.length; i++) {
+      var p = [];
+      for (j = 0; j < PARTES.length; j++) p.push(porClasse(tps[i], PARTES[j])[0]);
+      p.push(tps[i]);
+      linhas.push({ tp: tps[i], row: tps[i].parentNode, partes: p, alto: null });
+    }
+    function mostrar(k) {
+      for (var a = 0; a < linhas.length; a++) {
+        for (var b = 0; b < n; b++) if (linhas[a].partes[b]) linhas[a].partes[b].style.display = b < k ? 'none' : '';
+      }
+    }
+    // a floated forecast (not on its own .dh-tp line) must not make its heading taller
+    mostrar(n);
+    for (i = 0; i < linhas.length; i++) {
+      if (!temClasse(linhas[i].row, 'dh-tp') && typeof linhas[i].row.offsetHeight === 'number') linhas[i].alto = linhas[i].row.offsetHeight;
+    }
+    function cabe() {
+      for (var a = 0; a < linhas.length; a++) {
+        var r = linhas[a].row;
+        if (r.scrollWidth > r.clientWidth) return false;
+        if (linhas[a].alto !== null && r.offsetHeight > linhas[a].alto + 1) return false;
+      }
+      return true;
+    }
+    mostrar(passosTempo(n, function (k) { mostrar(k); return cabe(); }));
   }
 
   // The DOM fit pass over every .fit box inside root (run after each render and on resize).
