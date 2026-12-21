@@ -142,26 +142,29 @@ html, body {
 .dh .tp .ti { width: 1.2em; height: 1.2em; margin-right: 0.06em; }
 .g-ad { display: -webkit-flex; display: flex; border-bottom: 1px solid #212427; }
 /* all-day area (Ecra.empacotar): rows of spacers and bars with % widths of the 7 columns */
-.ada { -webkit-flex: 1 1 0; flex: 1 1 0; min-width: 0; padding: 0.15em 0 0.25em; }
+.ada { -webkit-flex: 1 1 0; flex: 1 1 0; min-width: 0; padding: 0.12em 0 0.15em; }
 .adl { display: -webkit-flex; display: flex; }
 .ads, .adb, .adx { -webkit-flex: none; flex: none; min-width: 0; -webkit-box-sizing: border-box; box-sizing: border-box; }
-.adb { padding: 0 0.2em 0.15em; }
+.adb { padding: 0 0.2em 0.1em; }
+/* low bars: title ~0.74em, line-height 1.2, almost no vertical padding (unitless, so a minimum
+   font size makes the bar taller instead of clipping) */
 .ad {
-  border-left: 0.22em solid #8a92a0; background: #1d2127;
-  border-radius: 0.25em; padding: 0.05em 0.35em;
-  font-size: 0.9em; font-weight: 600;
+  border-left: 0.27em solid #8a92a0; background: #1d2127;
+  border-radius: 0.3em; padding: 0.06em 0.45em;
+  font-size: 0.74em; font-weight: 600; line-height: 1.2;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.ad.prio { border-left-width: 0.32em; }
+.ad.prio { border-left-width: 0.4em; }
+.ad .flag { font-size: 0.66em; line-height: 1.25; padding: 0 0.5em; vertical-align: 0.12em; margin-top: 0; }
 /* a bar that continues before / after the 7 days: square on that side */
 .ad-a { border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .ad-d { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .adx { padding: 0 0.2em; }
-.adm .mais { font-size: 0.75em; margin: 0 0 0.1em; padding: 0 0.45em; }
+.adm .mais { font-size: 0.68em; line-height: 1.2; margin: 0 0 0.05em; padding: 0 0.45em; }
 /* routine (escola) all-day: a thin dashed line in its routine colour, the title small and muted */
 .adr {
-  border-top: 2px dashed #3a3f47; margin-top: 0.25em; padding: 0.05em 0.3em 0;
-  font-size: 0.72em; line-height: 1.25; color: #8a92a0; font-weight: 400;
+  border-top: 2px dashed #3a3f47; margin-top: 0.15em; padding: 0 0.3em;
+  font-size: 0.66em; line-height: 1.2; color: #8a92a0; font-weight: 400;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .g-body {
