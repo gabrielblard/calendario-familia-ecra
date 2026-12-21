@@ -329,6 +329,105 @@ var Ecra = Ecra || {};
     return p ? ' tom-' + slug(p) : '';
   }
 
+  // ---- weather forecast (Feed.tempo: [{dia, min, max, tipo (IPMA idWeatherType), chuva}]) ----
+
+  // IPMA descriptions (api.ipma.pt/open-data/weather-type-classe.json) and the icon for each type.
+  var TEMPO_TIPOS = [
+    ['desconhecido', 'Sem informação'], ['sol', 'Céu limpo'], ['sol-nuvens', 'Céu pouco nublado'],
+    ['sol-nuvens', 'Céu parcialmente nublado'], ['nuvens', 'Céu muito nublado ou encoberto'],
+    ['nuvens', 'Céu nublado por nuvens altas'], ['aguaceiros', 'Aguaceiros/chuva'],
+    ['aguaceiros', 'Aguaceiros/chuva fracos'], ['aguaceiros', 'Aguaceiros/chuva fortes'],
+    ['chuva', 'Chuva/aguaceiros'], ['chuva', 'Chuva fraca ou chuvisco'], ['chuva', 'Chuva/aguaceiros forte'],
+    ['chuva', 'Períodos de chuva'], ['chuva', 'Períodos de chuva fraca'], ['chuva', 'Períodos de chuva forte'],
+    ['chuva', 'Chuvisco'], ['nevoeiro', 'Neblina'], ['nevoeiro', 'Nevoeiro ou nuvens baixas'], ['neve', 'Neve'],
+    ['trovoada', 'Trovoada'], ['trovoada', 'Aguaceiros e possibilidade de trovoada'], ['chuva', 'Granizo'],
+    ['neve', 'Geada'], ['trovoada', 'Chuva e possibilidade de trovoada'], ['nuvens', 'Nebulosidade convectiva'],
+    ['nuvens', 'Céu com períodos de muito nublado'], ['nevoeiro', 'Nevoeiro'], ['nuvens', 'Céu nublado'],
+    ['neve', 'Aguaceiros de neve'], ['neve', 'Chuva e neve'], ['neve', 'Chuva e neve']
+  ];
+
+  // IPMA type → {icone: sol|sol-nuvens|nuvens|chuva|aguaceiros|trovoada|neve|nevoeiro|desconhecido, texto}.
+  function tempoIcone(tipo) {
+    var n = typeof tipo === 'number' || (typeof tipo === 'string' && /^\d+$/.test(tipo)) ? +tipo : -1;
+    var t = n >= 0 && n <= 30 && n === Math.floor(n) ? TEMPO_TIPOS[n] : TEMPO_TIPOS[0];
+    return { icone: t[0], texto: t[1] };
+  }
+
+  // Icons: 24×24, plain paths/circles/lines, literal colours (sun warm, clouds muted, rain a neutral
+  // blue-grey — never a person's colour).
+  var COR_SOL = '#f5c451', COR_NUVEM = '#9aa2ae', COR_CHUVA = '#aebdca', COR_NEVE = '#e3e8ee';
+  function nuvem(dx, dy) {
+    return '<path transform="translate(' + dx + ' ' + dy + ')" fill="' + COR_NUVEM + '" d="M7 19h10.5a3.5 3.5 0 0 0 .3-6.99A5.5 5.5 0 0 0 7.4 10.3 4.35 4.35 0 0 0 7 19z"/>';
+  }
+  function sol(cx, cy, r, raios) {
+    var h = '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="' + COR_SOL + '"/>', a, i;
+    for (i = 0; i < 8; i++) {
+      a = i * Math.PI / 4;
+      h += '<line x1="' + (cx + Math.cos(a) * (r + 1.6)).toFixed(1) + '" y1="' + (cy + Math.sin(a) * (r + 1.6)).toFixed(1) +
+        '" x2="' + (cx + Math.cos(a) * (r + raios)).toFixed(1) + '" y2="' + (cy + Math.sin(a) * (r + raios)).toFixed(1) +
+        '" stroke="' + COR_SOL + '" stroke-width="1.8" stroke-linecap="round"/>';
+    }
+    return h;
+  }
+  function gotas(xs) {
+    var h = '';
+    for (var i = 0; i < xs.length; i++) {
+      h += '<line x1="' + xs[i] + '" y1="17.5" x2="' + (xs[i] - 1.2) + '" y2="21.5" stroke="' + COR_CHUVA + '" stroke-width="1.9" stroke-linecap="round"/>';
+    }
+    return h;
+  }
+  var ICONES = {
+    sol: function () { return sol(12, 12, 4.6, 8.4); },
+    'sol-nuvens': function () { return sol(8.5, 8.5, 3.6, 6.4) + nuvem(1.5, 2); },
+    nuvens: function () { return nuvem(0, -1.5); },
+    chuva: function () { return nuvem(0, -4.5) + gotas([8.5, 12.5, 16.5]); },
+    aguaceiros: function () { return sol(8, 6.5, 3, 5.4) + nuvem(1.5, -3.5) + gotas([10.5, 15]); },
+    trovoada: function () {
+      return nuvem(0, -4.5) + '<path fill="' + COR_SOL + '" d="M12.8 13.5 9.2 19h2.9l-1.2 4.2 4.4-6.2h-3z"/>';
+    },
+    neve: function () {
+      return nuvem(0, -4.5) + '<circle cx="8" cy="18.5" r="1.3" fill="' + COR_NEVE + '"/><circle cx="12.5" cy="20.5" r="1.3" fill="' +
+        COR_NEVE + '"/><circle cx="17" cy="18.5" r="1.3" fill="' + COR_NEVE + '"/>';
+    },
+    nevoeiro: function () {
+      var h = '', ys = [7, 11, 15, 19], xs = [[4, 18], [6, 21], [3, 19], [7, 20]];
+      for (var i = 0; i < ys.length; i++) {
+        h += '<line x1="' + xs[i][0] + '" y1="' + ys[i] + '" x2="' + xs[i][1] + '" y2="' + ys[i] + '" stroke="' + COR_NUVEM +
+          '" stroke-width="2" stroke-linecap="round"/>';
+      }
+      return h;
+    }
+  };
+  function iconeSvg(nome) {
+    if (!Object.prototype.hasOwnProperty.call(ICONES, nome)) return '';
+    return '<svg class="ti ti-' + nome + '" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">' + ICONES[nome]() + '</svg>';
+  }
+
+  function grau(v) { return typeof v === 'number' && isFinite(v) ? Math.round(v) : null; }
+
+  // Forecast rows by day ('YYYY-MM-DD' → {min, max, tipo, chuva}); junk rows and values left out.
+  function indiceTempo(feed) {
+    var map = {}, list = feed && feed.tempo, i;
+    if (!list || typeof list !== 'object' || !list.length) return { de: function () { return null; } };
+    for (i = 0; i < list.length; i++) {
+      var r = list[i];
+      if (!r || typeof r.dia !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(r.dia)) continue;
+      var ch = grau(r.chuva);
+      map[r.dia] = { min: grau(r.min), max: grau(r.max), tipo: r.tipo, chuva: ch !== null && ch >= 0 && ch <= 100 ? ch : null };
+    }
+    return { de: function (k) { return Object.prototype.hasOwnProperty.call(map, k) ? map[k] : null; } };
+  }
+
+  // Compact forecast: <span class="tp" title="descrição">[svg][<b class="tp-max">16°</b>][ <span class="tp-min">8°</span>][ <span class="tp-ch">80%</span>]</span>.
+  function tempoHtml(r) {
+    if (!r) return '';
+    var ic = tempoIcone(r.tipo), h = iconeSvg(ic.icone);
+    if (r.max !== null) h += '<b class="tp-max">' + r.max + '°</b>';
+    if (r.min !== null) h += (r.max !== null ? ' ' : '') + '<span class="tp-min">' + r.min + '°</span>';
+    if (r.chuva !== null && r.chuva >= 50 && (r.max !== null || r.min !== null)) h += ' <span class="tp-ch">' + r.chuva + '%</span>';
+    return h ? '<span class="tp" title="' + escape(ic.texto) + '">' + h + '</span>' : '';
+  }
+
   function pct(n, span) { return Math.round(n / span * 100000) / 1000 + '%'; }
   function hhmm(min) { return pad(Math.floor(min / 60)) + ':' + pad(min % 60); }
 
@@ -369,7 +468,7 @@ var Ecra = Ecra || {};
   }
 
   function renderA(feed, now, fracao) {
-    var idx = indice(eventos(feed)), hoje = dayKey(now), dias, i, j, k, h0 = H_INI, h1 = H_FIM, span, minimo;
+    var idx = indice(eventos(feed)), tempo = indiceTempo(feed), hoje = dayKey(now), dias, i, j, k, h0 = H_INI, h1 = H_FIM, span, minimo;
     fracao = typeof fracao === 'number' && isFinite(fracao) && fracao > 0 ? Math.min(0.4, Math.max(0.03, fracao)) : MINIMO;
     var alto = Math.max(ALTO, fracao * 1.5);
     // The minimum height is a share of the hour span, and the range covers the drawn blocks:
@@ -397,8 +496,10 @@ var Ecra = Ecra || {};
     corpo += '</div>';
     for (i = 0; i < 7; i++) {
       var dia = dias[i], cls = (i === 0 ? ' today' : '') + tom(onDay(idx.de(dia.k), dia.k));
-      hd += '<div class="dh' + cls + '"><b>' + dia.d.getDate() + '</b> ' +
-        (i === 0 ? 'Hoje' : i === 1 ? 'Amanhã' : DIAS_CURTOS[dia.d.getDay()]) + '</div>';
+      var rotulo = '<b>' + dia.d.getDate() + '</b> ' + (i === 0 ? 'Hoje' : i === 1 ? 'Amanhã' : DIAS_CURTOS[dia.d.getDay()]);
+      var tp = tempoHtml(tempo.de(dia.k));
+      // with a forecast: label | forecast (the page drops min°, then %, then all of it if needed)
+      hd += '<div class="dh' + cls + '">' + (tp ? '<span class="dh-l">' + rotulo + '</span>' + tp : rotulo) + '</div>';
       var c = cap(diaInteiro(idx.de(dia.k), dia.k), MAX_DIA_INTEIRO, proprio);
       ad += '<div class="adc' + cls + '">';
       for (j = 0; j < c.shown.length; j++) {
@@ -499,16 +600,16 @@ var Ecra = Ecra || {};
     return vista('m', now, html + '</div>');
   }
 
-  function panel(cls, titulo, corpo) {
-    return '<div class="panel' + (cls ? ' ' + cls : '') + '"><h3>' + titulo + '</h3>' + corpo + '</div>';
+  function panel(cls, titulo, corpo, tp) {
+    return '<div class="panel' + (cls ? ' ' + cls : '') + '"><h3>' + titulo + (tp || '') + '</h3>' + corpo + '</div>';
   }
 
   // A "Hoje"/"Amanhã" panel: up to MAX_COLUNA cards, a fit box (two-line titles may need fewer).
-  function lista(titulo, evs, vazioTexto) {
-    if (!evs.length) return panel('', titulo, vazio(vazioTexto));
+  function lista(titulo, evs, vazioTexto, tp) {
+    if (!evs.length) return panel('', titulo, vazio(vazioTexto), tp);
     var c = cap(evs, MAX_COLUNA, proprio), html = '';
     for (var i = 0; i < c.shown.length; i++) html += evHtml(c.shown[i]);
-    return panel('fit', titulo, html + fitMais(c.resto));
+    return panel('fit', titulo, html + fitMais(c.resto), tp);
   }
 
   // B's third panel: every event from today+2 to today+14 but the school routine (a multi-day one once, on its first day
@@ -545,11 +646,11 @@ var Ecra = Ecra || {};
 
   function renderB(feed, now) {
     var idx = indice(eventos(feed)), k0 = dayKey(now), k1 = dayKey(addDays(now, 1));
-    var hoje = onDay(idx.de(k0), k0), amanha = onDay(idx.de(k1), k1);
+    var hoje = onDay(idx.de(k0), k0), amanha = onDay(idx.de(k1), k1), tempo = indiceTempo(feed);
     var up = proximos(idx, now);
     var html = '<div class="cols">' +
-      lista('Hoje', hoje, 'Sem eventos hoje') +
-      lista('Amanhã', amanha, 'Sem eventos amanhã') +
+      lista('Hoje', hoje, 'Sem eventos hoje', tempoHtml(tempo.de(k0))) +
+      lista('Amanhã', amanha, 'Sem eventos amanhã', tempoHtml(tempo.de(k1))) +
       panel('up fit fit-cron', 'Próximas 2 semanas', up) +
       '</div>';
     return vista('b', now, html, linhaSeguir(feed, now));
@@ -658,28 +759,29 @@ var Ecra = Ecra || {};
 
   // "Hoje <small>quarta 11</small>", "Amanhã <small>quinta 12</small>", else "Sex 13" (+ month);
   // comSemana adds the weekday name to other days too ("Sex 13 <small>sexta</small>").
-  function cabecaDia(d, now, comSemana, tons) {
+  function cabecaDia(d, now, comSemana, tons, tp) {
     var r = rotuloDia(d, now), extra = '';
     if (r === 'Hoje' || r === 'Amanhã') extra = DIAS[d.getDay()] + ' ' + d.getDate();
     else if (comSemana) extra = DIAS[d.getDay()];
-    return '<h3 class="tdh' + (tons || '') + '">' + r + (extra ? ' <small>' + extra + '</small>' : '') + '</h3>';
+    return '<h3 class="tdh' + (tons || '') + '">' + (tp || '') + r + (extra ? ' <small>' + extra + '</small>' : '') + '</h3>';
   }
 
-  function telVista(nome, now, corpo) {
-    return '<div class="vista vista-tel tel-' + nome + '"><div class="ttop"><div class="tw"><span class="clock">' +
+  // tp: today's forecast at the right of the date (the page drops it when the row does not fit).
+  function telVista(nome, now, corpo, tp) {
+    return '<div class="vista vista-tel tel-' + nome + '"><div class="ttop"><div class="tw' + (tp ? ' tpx tpx-tudo' : '') + '"><span class="clock">' +
       pad(now.getHours()) + ':' + pad(now.getMinutes()) + '</span> <span class="date">' + DIAS[now.getDay()] + ', ' +
-      now.getDate() + ' de ' + MESES[now.getMonth()] + '</span></div>' + legenda() + '</div>' + corpo + '</div>';
+      now.getDate() + ' de ' + MESES[now.getMonth()] + '</span>' + (tp || '') + '</div>' + legenda() + '</div>' + corpo + '</div>';
   }
 
   // Semana: agenda of the 7 days from today.
   function telA(feed, now) {
-    var idx = indice(eventos(feed)), html = cartaoSeguir(feed, now);
+    var idx = indice(eventos(feed)), tempo = indiceTempo(feed), html = cartaoSeguir(feed, now);
     for (var n = 0; n < 7; n++) {
       var d = addDays(now, n), k = dayKey(d);
       var evs = onDay(idx.de(k), k);
-      html += cabecaDia(d, now, false, tom(evs)) + cartoes(evs, k, now, 'Livre');
+      html += cabecaDia(d, now, false, tom(evs), tempoHtml(tempo.de(k))) + cartoes(evs, k, now, 'Livre');
     }
-    return telVista('a', now, html);
+    return telVista('a', now, html, tempoHtml(tempo.de(dayKey(now))));
   }
 
   // Mês: compact grid with dots, the selected day (dia: 'YYYY-MM-DD'; default today when shown,
@@ -717,18 +819,18 @@ var Ecra = Ecra || {};
 
   // Próximo: Hoje, Amanhã, then the next 2 weeks grouped by day (same items as the TV panel).
   function telB(feed, now) {
-    var idx = indice(eventos(feed)), k0 = dayKey(now), d1 = addDays(now, 1), k1 = dayKey(d1);
-    var html = cabecaDia(now, now) + cartoes(onDay(idx.de(k0), k0), k0, now, 'Sem eventos hoje') +
-      cabecaDia(d1, now) + cartoes(onDay(idx.de(k1), k1), k1, now, 'Sem eventos amanhã') +
+    var idx = indice(eventos(feed)), tempo = indiceTempo(feed), k0 = dayKey(now), d1 = addDays(now, 1), k1 = dayKey(d1);
+    var html = cabecaDia(now, now, false, '', tempoHtml(tempo.de(k0))) + cartoes(onDay(idx.de(k0), k0), k0, now, 'Sem eventos hoje') +
+      cabecaDia(d1, now, false, '', tempoHtml(tempo.de(k1))) + cartoes(onDay(idx.de(k1), k1), k1, now, 'Sem eventos amanhã') +
       '<h2 class="tsec">Próximas 2 semanas</h2>';
     var items = itensProximos(idx, now);
     if (!items.length) html += '<div class="livre">Nada marcado</div>';
     for (var i = 0; i < items.length && i < MAX_TEL; i++) {
-      if (!i || items[i - 1].k !== items[i].k) html += '<h4 class="tdl">' + rotuloDia(items[i].d, now) + '</h4>';
+      if (!i || items[i - 1].k !== items[i].k) html += '<h4 class="tdl">' + tempoHtml(tempo.de(items[i].k)) + rotuloDia(items[i].d, now) + '</h4>';
       html += cartao(items[i].e, items[i].k, now);
     }
     if (items.length > MAX_TEL) html += '<div class="mais">+' + (items.length - MAX_TEL) + '</div>';
-    return telVista('b', now, html);
+    return telVista('b', now, html, tempoHtml(tempo.de(k0)));
   }
 
   // Pessoas: a selector of the people (Core.PESSOAS order) and the selected one's events.
@@ -760,6 +862,7 @@ var Ecra = Ecra || {};
   Ecra.alertas = alertas;
   Ecra.aSeguir = aSeguir;
   Ecra.tomDoDia = tomDoDia;
+  Ecra.tempoIcone = tempoIcone;
   Ecra.escape = escape;
   Ecra.telA = telA;
   Ecra.telM = telM;

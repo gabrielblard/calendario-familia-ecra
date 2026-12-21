@@ -223,6 +223,35 @@ var App = App || {};
     if (fundo + 4 > limite) topo.style.marginBottom = (fundo + 4 - topo.getBoundingClientRect().bottom) + 'px';
   }
 
+  // Forecast fit: the fewest steps k in 0..n with cabe(k), else n (pure).
+  function passosTempo(n, cabe) {
+    for (var k = 0; k < n; k++) if (cabe(k)) return k;
+    return n;
+  }
+
+  // Every forecast .tp inside root: while its row overflows (the row itself, or its .dh-l label is
+  // cut), drop the min°, then the rain %, then max° (icon alone), then the whole forecast; a
+  // .tpx-tudo row (phone clock)
+  // keeps all of it or nothing.
+  function ajustarTempo(root) {
+    var tps = porClasse(root, 'tp');
+    for (var i = 0; i < tps.length; i++) {
+      try { ajustarUmTempo(tps[i]); } catch (e) { /* keep it as rendered */ }
+    }
+  }
+  function ajustarUmTempo(tp) {
+    var linha = tp.parentNode, rotulo = porClasse(linha, 'dh-l')[0];
+    var partes = temClasse(linha, 'tpx-tudo') ? [tp] : [porClasse(tp, 'tp-min')[0], porClasse(tp, 'tp-ch')[0], porClasse(tp, 'tp-max')[0], tp];
+    var mostrar = function (k) {
+      for (var j = 0; j < partes.length; j++) if (partes[j]) partes[j].style.display = j < k ? 'none' : '';
+    };
+    var corta = function (el) { return el && el.scrollWidth > el.clientWidth; };
+    mostrar(passosTempo(partes.length, function (k) {
+      mostrar(k);
+      return !corta(linha) && !corta(rotulo);
+    }));
+  }
+
   // The DOM fit pass over every .fit box inside root (run after each render and on resize).
   function ajustar(root) {
     var caixas = porClasse(root, 'fit');
@@ -369,11 +398,13 @@ var App = App || {};
         // Bottom bar from the CSS: drop the TV placement; the page scrolls, so no fit pass.
         var sh = el('shell');
         if (sh) { sh.style.left = ''; sh.style.width = ''; sh.style.marginLeft = ''; }
+        try { ajustarTempo(el('vista')); } catch (e) { /* forecast stays as rendered */ }
         try { reticencias(el('vista')); } catch (e) { /* titles stay clipped */ }
         return;
       }
       try { alinharBotoes(doc, el('vista')); } catch (e) { /* keep the CSS position */ }
       if (vista === 'A' && !remedir && medirMinimo()) return;
+      try { ajustarTempo(el('vista')); } catch (e) { /* forecast stays as rendered */ }
       ajustar(el('vista'));
       try { reticencias(el('vista')); } catch (e) { /* titles stay clipped */ }
     }
@@ -513,6 +544,8 @@ var App = App || {};
   App.LARGURA_TELEMOVEL = LARGURA_TELEMOVEL;
   App.MINIMO_BLOCO = MINIMO_BLOCO;
   App.minimoBloco = minimoBloco;
+  App.passosTempo = passosTempo;
+  App.ajustarTempo = ajustarTempo;
   App.modo = modo;
   App.fitPlan = fitPlan;
   App.ajustar = ajustar;

@@ -126,15 +126,21 @@ html, body {
 }
 .dh, .adc { border-left-color: transparent; }
 .dh {
-  padding: 0 0.4em 0.35em; color: #8a92a0; font-size: 0.95em;
+  padding: 0 0.3em 0.35em 0.4em; color: #8a92a0; font-size: 0.95em;
   white-space: nowrap; overflow: hidden;
 }
-.dh b {
-  display: inline-block; line-height: 1.4; padding: 0 0.3em;
+.dh > b, .dh-l > b {
+  display: inline-block; line-height: 1.4; padding: 0;
   border-radius: 0.7em; font-size: 1.25em; font-weight: 600; color: #e8ebf0; text-align: center;
-  margin: 0 0.05em 0 -0.3em;
+  margin: 0 0.05em 0 0;
 }
-.dh.today b { background: #e8ebf0; color: #0f1216; margin-left: 0; }
+.dh.today > b, .dh.today .dh-l > b { background: #e8ebf0; color: #0f1216; padding: 0 0.3em; }
+/* the header is a row: label (cut last) | forecast (app.js drops min°, then %, then all of it) */
+.dh { display: -webkit-flex; display: flex; -webkit-align-items: baseline; align-items: baseline; }
+.dh > b { margin-right: 0.3em; }
+.dh-l { -webkit-flex: 1 1 0; flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; }
+.dh .tp { -webkit-flex: none; flex: none; margin-left: 0.2em; font-size: 0.76em; }
+.dh .tp .ti { width: 1.2em; height: 1.2em; margin-right: 0.06em; }
 .g-ad { border-bottom: 1px solid #212427; min-height: 1.1em; }
 .adc { padding: 0 0.2em 0.3em; }
 .ad {
@@ -367,6 +373,14 @@ html, body {
 .dc.tom-familia, .dc.tom-familia .hl, .cell.tom-familia { border-color: #273332; }
 .dc.today.tom-familia, .dc.today.tom-familia .hl, .cell.today.tom-familia { border-color: #283835; }
 
+/* daily forecast (Feed.tempo): icon, max° (normal weight), min° muted, rain % from 50% */
+.tp { white-space: nowrap; font-size: 0.85em; font-weight: 400; color: #e8ebf0; letter-spacing: 0; }
+.tp b { font-weight: 400; }
+.tp .ti { width: 1.3em; height: 1.3em; vertical-align: -0.3em; margin-right: 0.2em; }
+.tp-min { color: #8a92a0; }
+.tp-ch { color: #aebdca; font-size: 0.85em; }
+.panel h3 .tp { float: right; font-size: 0.72em; margin-top: 0.2em; }
+
 /* page shell (app.js): view tabs + status, fixed over the header's .slot. Same font size and
    default width as .slot; after each render/resize app.js sizes .slot to the tabs' real width
    (it may grow with a browser minimum font size) and puts #shell exactly over it, so the tabs
@@ -478,6 +492,12 @@ body.telemovel { height: auto; }
 .tdh.tom-julia { background-color: #231f19; border-left-color: #f0a23b; }
 .tdh.tom-beatriz { background-color: #231a23; border-left-color: #ea6ca8; }
 .tdh.tom-familia { background-color: #152221; border-left-color: #4fbf8b; }
+
+.vista-tel .tp { font-size: 15px; }
+.tdh .tp, .tdl .tp { float: right; line-height: 20px; }
+.tdh, .tdl { overflow: hidden; } /* contains the floated forecast */
+.tdl .tp { font-weight: 400; }
+.ttop .tw .tp { font-size: 16px; margin-left: 10px; }
 
 /* phone Mês: title row + ‹ Hoje › (48px), compact grid with dots, selected day below */
 .vista-tel .mt { margin: 12px 0 8px; }
