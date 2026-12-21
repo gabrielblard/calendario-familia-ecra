@@ -20,8 +20,9 @@ var Ecra = Ecra || {};
   var MAX_DIAS_EVENTO = 800;
   // A time grid: default hours, minimum drawn duration, default duration, overlap lanes.
   var H_INI = 8, H_FIM = 21, SPAN_MIN = 8, DURACAO = 60, LANES = 3, LANE_PCT = 24;
-  // A blocks are drawn at least MINIMO of the hour span tall (~2 text lines); from ALTO they also
-  // have room for the flag on its own line.
+  // A blocks are drawn at least "minimo" of the grid tall (renderA's 3rd argument, measured by the
+  // page to fit two title lines; default MINIMO); from ALTO (and 1.5 × the minimum) they also have
+  // room for the flag on its own line.
   var MINIMO = 0.095, ALTO = 0.15;
   // End times are shown only for events lasting at least this many minutes.
   var COM_FIM = 15;
@@ -343,13 +344,15 @@ var Ecra = Ecra || {};
     return { h0: h0, h1: h1 };
   }
 
-  function renderA(feed, now) {
+  function renderA(feed, now, fracao) {
     var idx = indice(eventos(feed)), hoje = dayKey(now), dias, i, j, k, h0 = H_INI, h1 = H_FIM, span, minimo;
+    fracao = typeof fracao === 'number' && isFinite(fracao) && fracao > 0 ? Math.min(0.4, Math.max(0.03, fracao)) : MINIMO;
+    var alto = Math.max(ALTO, fracao * 1.5);
     // The minimum height is a share of the hour span, and the range covers the drawn blocks:
     // recompute until stable (bounded).
     for (var volta = 0; volta < 25; volta++) {
       span = (h1 - h0) * 60;
-      minimo = Math.ceil(span * MINIMO);
+      minimo = Math.ceil(span * fracao);
       dias = [];
       for (i = 0; i < 7; i++) {
         k = dayKey(addDays(now, i));
@@ -361,7 +364,8 @@ var Ecra = Ecra || {};
     }
 
     var hd = '<div class="g-hd"><div class="gut"></div>', ad = '<div class="g-ad"><div class="gut"></div>';
-    var corpo = '<div class="g-body"><div class="gut">', linhas = '';
+    // .sonda: an invisible two-line block the page measures to set the minimum (App.minimoBloco).
+    var corpo = '<div class="g-body"><div class="sonda" aria-hidden="true"><b>Ag</b><br><b>Ag</b></div><div class="gut">', linhas = '';
     for (j = h0; j <= h1; j++) {
       corpo += '<span style="top:' + pct((j - h0) * 60, span) + '">' + pad(j) + '</span>';
       linhas += '<div class="hl" style="top:' + pct((j - h0) * 60, span) + '"></div>';
@@ -387,7 +391,7 @@ var Ecra = Ecra || {};
           (passado ? ' past' : '') + ' cl" style="top:' +
           pct(x.va - h0 * 60, span) + ';height:' + pct(x.vb - x.va, span) + ';left:' + x.lane * LANE_PCT +
           '%;z-index:' + (j + 2) + '">' + (x.tapa ? '<span class="mais">+' + x.tapa + '</span>' : '') +
-          ((x.vb - x.va) / span >= ALTO ? flagHtml(x.e) : '') +
+          ((x.vb - x.va) / span >= alto ? flagHtml(x.e) : '') +
           '<b class="cl-t">' + escape(x.e.titulo) + '</b> <span class="h cl-x">' + hhmm(x.a) +
           (x.e.local ? ' · ' + escape(x.e.local) : '') + '</span></div>';
       }

@@ -191,6 +191,17 @@ var App = App || {};
   // under 900 CSS px wide (phones; portrait tablets read better as a list than as a tiny TV
   // layout), TV layout otherwise (TVs, Echo Show, landscape phones and tablets, wide portraits).
   var LARGURA_TELEMOVEL = 900;
+  // Semana: minimum block height as a share of the grid, until the page has measured its probe
+  // (two title lines fit at 1366×768 … 1920×1080 with the header's tallest all-day rows).
+  var MINIMO_BLOCO = 0.12;
+
+  // Share of the grid that a block needs for two title lines: (probe + 2 px for borders) / grid,
+  // rounded up to 3 decimals, within 0.05 … 0.4; null when either height is unusable.
+  function minimoBloco(sonda, grelha) {
+    if (!(sonda > 0) || !(grelha > 0)) return null;
+    var f = Math.ceil((sonda + 2) / grelha * 1000) / 1000;
+    return Math.max(0.05, Math.min(0.4, f));
+  }
   function modo(largura, altura) {
     return largura > 0 && largura < LARGURA_TELEMOVEL && altura >= largura ? 'telemovel' : 'tv';
   }
@@ -286,6 +297,8 @@ var App = App || {};
     var mes = 0, diaVisto = null;
     // Phone: selected day in Mês (reset with the month) and selected person in Pessoas (session).
     var diaSel = null, pessoaSel = null, modoVisto = 'tv';
+    // Semana's measured minimum block height (share of the grid) and a re-render guard.
+    var minimoA = MINIMO_BLOCO, remedir = false;
 
     function modoAgora() {
       var de = doc.documentElement;
@@ -305,7 +318,7 @@ var App = App || {};
       var tel = modoVisto === 'telemovel';
       if (doc.body) doc.body.className = tel ? 'telemovel' : '';
       var renderers = tel ? { A: Ecra.telA, M: telMes, B: Ecra.telB, C: telPessoas } :
-        { A: Ecra.renderA, M: renderMes, B: Ecra.renderB, C: Ecra.renderC };
+        { A: semana, M: renderMes, B: Ecra.renderB, C: Ecra.renderC };
       var t = now();
       if (diaVisto !== null && diaVisto !== t.toDateString()) { mes = 0; diaSel = null; }
       diaVisto = t.toDateString();
@@ -322,6 +335,7 @@ var App = App || {};
       }
     }
 
+    function semana(feed, t) { return Ecra.renderA(feed, t, minimoA); }
     function renderMes(feed, t) { return Ecra.renderM(feed, t, mes); }
     function telMes(feed, t) { return Ecra.telM(feed, t, mes, diaSel); }
     function telPessoas(feed, t) { return Ecra.telC(feed, t, pessoaSel); }
@@ -359,8 +373,24 @@ var App = App || {};
         return;
       }
       try { alinharBotoes(doc, el('vista')); } catch (e) { /* keep the CSS position */ }
+      if (vista === 'A' && !remedir && medirMinimo()) return;
       ajustar(el('vista'));
       try { reticencias(el('vista')); } catch (e) { /* titles stay clipped */ }
+    }
+
+    // Semana: measure the two-line probe against the grid; when the minimum must change (grow, or
+    // shrink by more than 1% of the grid), render again with it (once: the guard stops loops).
+    function medirMinimo() {
+      var m = null;
+      try {
+        var corpo = porClasse(el('vista'), 'g-body')[0], sonda = porClasse(el('vista'), 'sonda')[0];
+        if (corpo && sonda) m = minimoBloco(sonda.offsetHeight, corpo.clientHeight);
+      } catch (e) { m = null; }
+      if (m === null || (m <= minimoA && m >= minimoA - 0.01)) return false;
+      minimoA = m;
+      remedir = true;
+      try { render(); } finally { remedir = false; }
+      return true;
     }
 
     function select(v) {
@@ -481,6 +511,8 @@ var App = App || {};
   App.parse = parse;
   App.nextVista = nextVista;
   App.LARGURA_TELEMOVEL = LARGURA_TELEMOVEL;
+  App.MINIMO_BLOCO = MINIMO_BLOCO;
+  App.minimoBloco = minimoBloco;
   App.modo = modo;
   App.fitPlan = fitPlan;
   App.ajustar = ajustar;

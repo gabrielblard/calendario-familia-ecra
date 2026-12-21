@@ -158,7 +158,12 @@ html, body {
   position: absolute; right: 0.15em; margin-left: 0.15em;
   border-left: 0.28em solid #8a92a0; background: #1d2127; border-radius: 0.3em;
   -webkit-box-shadow: 0 0 0 1px #0f1216; box-shadow: 0 0 0 1px #0f1216;
-  padding: 0.12em 0.35em; overflow: hidden; line-height: 1.15;
+  padding: 0.08em 0.3em; overflow: hidden; line-height: 1.15;
+}
+/* invisible two-line block that app.js measures to set the minimum block height (fit two lines) */
+.sonda {
+  position: absolute; left: 0; top: 0; visibility: hidden;
+  padding: 0.08em 0.3em; line-height: 1.15; font-weight: 600; white-space: nowrap;
 }
 .blk .h { display: block; font-size: 0.8em; font-weight: 400; opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .blk b { font-weight: 600; }
@@ -169,7 +174,7 @@ html, body {
 }
 .blk .flag { display: table; margin: 0.1em 0 0.15em; }
 .blk .mais { float: right; font-size: 0.72em; padding: 0 0.4em; margin: 0.1em 0 0 0.3em; background: #0f1216; }
-.blk.prio { border-left-width: 0.5em; }
+.blk.prio { border-left-width: 0.36em; } /* brighter colour below; little title width lost */
 .nowl {
   position: absolute; left: 0; right: 0; height: 0; z-index: 100;
   border-top: 0.12em solid #e5484d;
