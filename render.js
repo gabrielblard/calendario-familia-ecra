@@ -19,7 +19,7 @@ var Ecra = Ecra || {};
   // The day index files an event under at most this many days.
   var MAX_DIAS_EVENTO = 800;
   // A time grid: default hours, minimum drawn duration, default duration, overlap lanes.
-  var H_INI = 8, H_FIM = 21, DURACAO = 60, LANES = 3, LANE_PCT = 24;
+  var H_INI = 8, H_FIM = 21, SPAN_MIN = 8, DURACAO = 60, LANES = 3, LANE_PCT = 24;
   // A blocks are drawn at least MINIMO of the hour span tall (~2 text lines); from ALTO they also
   // have room for the flag on its own line.
   var MINIMO = 0.095, ALTO = 0.15;
@@ -128,6 +128,9 @@ var Ecra = Ecra || {};
     return sorted(out);
   }
 
+  // The school routine (from the feed): drawn as an outline only, lower emphasis.
+  function rot(e) { return e.tipo === 'escola' ? ' rot' : ''; }
+
   function flagOf(e) { return Object.prototype.hasOwnProperty.call(FLAGS, e.tipo) ? FLAGS[e.tipo] : ''; }
   function prioritario(e) { return !!flagOf(e); }
 
@@ -165,7 +168,7 @@ var Ecra = Ecra || {};
   // One B card: title (up to two lines), then "HH:MM[–HH:MM] · local".
   function evHtml(e) {
     var flag = flagOf(e);
-    var html = '<div class="ev ' + personClass(e.pessoa) + (flag ? ' big' : '') + ' fit-i">';
+    var html = '<div class="ev ' + personClass(e.pessoa) + (flag ? ' big' : '') + rot(e) + ' fit-i">';
     if (flag) html += '<span class="flag">' + flag + '</span>';
     html += titulo2(e);
     var info = [];
@@ -195,8 +198,44 @@ var Ecra = Ecra || {};
       legenda() + '</div>';
   }
 
-  function vista(nome, now, corpo) {
-    return '<div class="vista vista-' + nome + '">' + topo(now) + corpo + '</div>';
+  function vista(nome, now, corpo, extra) {
+    return '<div class="vista vista-' + nome + '">' + topo(now) + (extra || '') + corpo + '</div>';
+  }
+
+  // "A seguir": the next timed event that has not started, from now to the end of today+6, school
+  // routine left out. {evento, hora: 'HH:MM', quando: 'daqui a 48 min' | 'daqui a 2 h 05' |
+  // 'amanhã' | weekday name} or null.
+  function aSeguir(feed, now) {
+    var list = eventos(feed), agora = now.getTime(), hoje = dayKey(now), ultimo = dayKey(addDays(now, 6));
+    var melhor = null, t0 = 0;
+    for (var i = 0; i < list.length; i++) {
+      var e = list[i];
+      if (!e || !isTimed(e) || e.tipo === 'escola' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(String(e.inicio))) continue;
+      var k = startDay(e), t = instante(e.inicio);
+      if (t <= agora || k > ultimo || (melhor && t >= t0)) continue;
+      melhor = e;
+      t0 = t;
+    }
+    if (!melhor) return null;
+    var k0 = startDay(melhor), quando;
+    if (k0 === hoje) {
+      var m = minutos(melhor.inicio) - (now.getHours() * 60 + now.getMinutes());
+      quando = m < 60 ? 'daqui a ' + m + ' min' : 'daqui a ' + Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + pad(m % 60) : '');
+    } else if (k0 === dayKey(addDays(now, 1))) {
+      quando = 'amanhã';
+    } else {
+      quando = DIAS[parseDay(k0).getDay()];
+    }
+    return { evento: melhor, hora: String(melhor.inicio).slice(11, 16), quando: quando };
+  }
+
+  // TV line under the header (Semana, Próximo): "A seguir ● título · HH:MM, quando · local".
+  function linhaSeguir(feed, now) {
+    var s = aSeguir(feed, now);
+    if (!s) return '';
+    var e = s.evento;
+    return '<div class="seg ' + personClass(e.pessoa) + '"><span class="seg-k">A seguir</span><i></i><b>' +
+      escape(e.titulo) + '</b> · ' + s.hora + ', ' + s.quando + (e.local ? ' · ' + escape(e.local) : '') + '</div>';
   }
 
   function isTimed(e) { return !e.diaInteiro && String(e.inicio).length > 10; }
@@ -283,42 +322,60 @@ var Ecra = Ecra || {};
     return sorted(out);
   }
 
+  // Hour range of the grid: whole hours from the earliest start to the latest end + 1 h (and past
+  // every drawn block), at least SPAN_MIN hours (widened earlier down to H_INI, then later);
+  // H_INI–H_FIM when nothing is timed.
+  function faixa(dias) {
+    var ini = 1440, fim = 0, vfim = 0, i, j;
+    for (i = 0; i < dias.length; i++) {
+      for (j = 0; j < dias[i].bl.length; j++) {
+        var x = dias[i].bl[j];
+        ini = Math.min(ini, x.va);
+        fim = Math.max(fim, x.b);
+        vfim = Math.max(vfim, x.vb);
+      }
+    }
+    if (ini > fim) return { h0: H_INI, h1: H_FIM };
+    var h0 = Math.max(0, Math.floor(ini / 60)), h1 = Math.min(24, Math.max(Math.ceil(fim / 60) + 1, Math.ceil(vfim / 60)));
+    while (h1 - h0 < SPAN_MIN) {
+      if (h0 > H_INI || h1 >= 24) h0--; else h1++;
+    }
+    return { h0: h0, h1: h1 };
+  }
+
   function renderA(feed, now) {
     var idx = indice(eventos(feed)), hoje = dayKey(now), dias, i, j, k, h0 = H_INI, h1 = H_FIM, span, minimo;
-    // The minimum height is a share of the hour span, and the span covers the drawn blocks: widen
-    // until stable (it only grows, and is at most 24 h).
+    // The minimum height is a share of the hour span, and the range covers the drawn blocks:
+    // recompute until stable (bounded).
     for (var volta = 0; volta < 25; volta++) {
       span = (h1 - h0) * 60;
       minimo = Math.ceil(span * MINIMO);
-      var ini = h0 * 60, fim = h1 * 60;
       dias = [];
       for (i = 0; i < 7; i++) {
         k = dayKey(addDays(now, i));
-        var bl = blocosDia(idx.de(k), k, minimo);
-        for (j = 0; j < bl.length; j++) { ini = Math.min(ini, bl[j].va); fim = Math.max(fim, bl[j].vb); }
-        dias.push({ d: addDays(now, i), k: k, bl: bl });
+        dias.push({ d: addDays(now, i), k: k, bl: blocosDia(idx.de(k), k, minimo) });
       }
-      var n0 = Math.max(0, Math.floor(ini / 60)), n1 = Math.min(24, Math.ceil(fim / 60));
-      if (n0 === h0 && n1 === h1) break;
-      h0 = n0; h1 = n1;
+      var f = faixa(dias);
+      if (f.h0 === h0 && f.h1 === h1) break;
+      h0 = f.h0; h1 = f.h1;
     }
 
     var hd = '<div class="g-hd"><div class="gut"></div>', ad = '<div class="g-ad"><div class="gut"></div>';
     var corpo = '<div class="g-body"><div class="gut">', linhas = '';
     for (j = h0; j <= h1; j++) {
-      corpo += '<span style="top:' + pct((j - h0) * 60, span) + '">' + pad(j) + ':00</span>';
+      corpo += '<span style="top:' + pct((j - h0) * 60, span) + '">' + pad(j) + '</span>';
       linhas += '<div class="hl" style="top:' + pct((j - h0) * 60, span) + '"></div>';
     }
     corpo += '</div>';
     for (i = 0; i < 7; i++) {
       var dia = dias[i], cls = i === 0 ? ' today' : '';
-      hd += '<div class="dh' + cls + '">' + (i === 0 ? 'Hoje' : i === 1 ? 'Amanhã' : DIAS_CURTOS[dia.d.getDay()]) +
-        ' <b>' + dia.d.getDate() + '</b></div>';
+      hd += '<div class="dh' + cls + '"><b>' + dia.d.getDate() + '</b> ' +
+        (i === 0 ? 'Hoje' : i === 1 ? 'Amanhã' : DIAS_CURTOS[dia.d.getDay()]) + '</div>';
       var c = cap(diaInteiro(idx.de(dia.k), dia.k), MAX_DIA_INTEIRO, proprio);
       ad += '<div class="adc">';
       for (j = 0; j < c.shown.length; j++) {
         var e = c.shown[j];
-        ad += '<div class="ad ' + personClass(e.pessoa) + '">' + flagHtml(e) + escape(e.titulo) + '</div>';
+        ad += '<div class="ad ' + personClass(e.pessoa) + rot(e) + '">' + flagHtml(e) + escape(e.titulo) + '</div>';
       }
       ad += maisHtml(c.resto) + '</div>';
       corpo += '<div class="dc' + cls + '">' + linhas;
@@ -326,12 +383,13 @@ var Ecra = Ecra || {};
       for (j = 0; j < dia.bl.length; j++) {
         var x = dia.bl[j], passado = dia.k === hoje && x.b <= now.getHours() * 60 + now.getMinutes();
         // Title first, start time after it; the flag only where it has its own line.
-        corpo += '<div class="blk ' + personClass(x.e.pessoa) + (prioritario(x.e) ? ' prio' : '') +
+        corpo += '<div class="blk ' + personClass(x.e.pessoa) + (prioritario(x.e) ? ' prio' : '') + rot(x.e) +
           (passado ? ' past' : '') + ' cl" style="top:' +
           pct(x.va - h0 * 60, span) + ';height:' + pct(x.vb - x.va, span) + ';left:' + x.lane * LANE_PCT +
           '%;z-index:' + (j + 2) + '">' + (x.tapa ? '<span class="mais">+' + x.tapa + '</span>' : '') +
           ((x.vb - x.va) / span >= ALTO ? flagHtml(x.e) : '') +
-          '<b class="cl-t">' + escape(x.e.titulo) + '</b> <span class="h cl-x">' + hhmm(x.a) + '</span></div>';
+          '<b class="cl-t">' + escape(x.e.titulo) + '</b> <span class="h cl-x">' + hhmm(x.a) +
+          (x.e.local ? ' · ' + escape(x.e.local) : '') + '</span></div>';
       }
       var agora = now.getHours() * 60 + now.getMinutes();
       if (i === 0 && agora >= h0 * 60 && agora <= h1 * 60) {
@@ -339,7 +397,7 @@ var Ecra = Ecra || {};
       }
       corpo += '</div>';
     }
-    return vista('a', now, '<div class="grid">' + hd + '</div>' + ad + '</div>' + corpo + '</div></div>');
+    return vista('a', now, '<div class="grid">' + hd + '</div>' + ad + '</div>' + corpo + '</div></div>', linhaSeguir(feed, now));
   }
 
   function mesOffset(o) {
@@ -396,7 +454,7 @@ var Ecra = Ecra || {};
           d.getDate() + '</b>' + (d.getDate() === 1 ? ' ' + MESES_CURTOS[d.getMonth()] : '') + '</div>';
         for (var i = 0; i < c.shown.length; i++) {
           var e = c.shown[i];
-          html += '<div class="mc ' + personClass(e.pessoa) + (prioritario(e) ? ' prio' : '') + ' fit-i cl">' +
+          html += '<div class="mc ' + personClass(e.pessoa) + (prioritario(e) ? ' prio' : '') + rot(e) + ' fit-i cl">' +
             (isTimed(e) && startDay(e) === k ? '<span class="h">' + escape(String(e.inicio).slice(11, 16)) + '</span> ' : '') +
             '<span class="cl-t">' + escape(e.titulo) + '</span></div>';
         }
@@ -450,7 +508,7 @@ var Ecra = Ecra || {};
         html += '<div class="pd fit-g"><div class="pd-l">' + DIAS_CURTOS[it.d.getDay()] + ' ' + it.d.getDate() +
           (it.d.getMonth() !== now.getMonth() ? ' ' + MESES_CURTOS[it.d.getMonth()] : '') + '</div><div class="pd-e">';
       }
-      html += '<div class="ev ' + personClass(e.pessoa) + (flagOf(e) ? ' big' : '') + ' ch fit-i cl">' + flagHtml(e) +
+      html += '<div class="ev ' + personClass(e.pessoa) + (flagOf(e) ? ' big' : '') + rot(e) + ' ch fit-i cl">' + flagHtml(e) +
         '<span class="ev-t">' + (isTimed(e) && startDay(e) === it.k ? '<span class="h">' +
         escape(String(e.inicio).slice(11, 16)) + '</span> ' : '') + '<b class="cl-t">' + escape(e.titulo) + '</b></span></div>';
     }
@@ -466,7 +524,7 @@ var Ecra = Ecra || {};
       lista('Amanhã', amanha, 'Sem eventos amanhã') +
       panel('up fit fit-cron', 'Próximas 2 semanas', up) +
       '</div>';
-    return vista('b', now, html);
+    return vista('b', now, html, linhaSeguir(feed, now));
   }
 
   function rotuloDia(d, now) {
@@ -533,16 +591,34 @@ var Ecra = Ecra || {};
     return startDay(e) === k ? minutos(e.inicio) + DURACAO : 1440;
   }
 
-  // Phone card: time line (flag at its right), title (up to two lines), location.
+  // Phone row: time column (start, end below it), person dot, title (up to two lines), then the
+  // label pill and the place.
   function cartao(e, k, now) {
     var m;
-    if (isTimed(e) && startDay(e) === k) m = hora(e);
-    else if (isTimed(e) && e.fim && String(e.fim).length > 10 && String(e.fim).slice(0, 10) === k) m = 'até ' + String(e.fim).slice(11, 16);
-    else m = 'Dia inteiro';
+    if (isTimed(e) && startDay(e) === k) {
+      var h = escape(hora(e)).split('–');
+      m = h[0] + (h[1] ? '<span class="tf">' + h[1] + '</span>' : '');
+    } else if (isTimed(e) && e.fim && String(e.fim).length > 10 && String(e.fim).slice(0, 10) === k) {
+      m = 'até ' + escape(String(e.fim).slice(11, 16));
+    } else {
+      m = 'Dia inteiro';
+    }
     var passado = isTimed(e) && k === dayKey(now) && fimNoDia(e, k) <= now.getHours() * 60 + now.getMinutes();
-    return '<div class="ev tc ' + personClass(e.pessoa) + (flagOf(e) ? ' big' : '') + (passado ? ' past' : '') + '">' +
-      flagHtml(e) + '<div class="tm">' + escape(m) + '</div><div class="tt cl cl-t">' + escape(e.titulo) + '</div>' +
-      (e.local ? '<div class="tl">' + escape(e.local) + '</div>' : '') + '</div>';
+    var flag = flagHtml(e), tl = flag + (flag && e.local ? ' ' : '') + escape(e.local);
+    return '<div class="ev tc ' + personClass(e.pessoa) + (flagOf(e) ? ' big' : '') + rot(e) + (passado ? ' past' : '') + '">' +
+      '<div class="tm">' + m + '</div><i class="dot"></i><div class="tb"><div class="tt cl cl-t">' + escape(e.titulo) + '</div>' +
+      (tl ? '<div class="tl">' + tl + '</div>' : '') + '</div></div>';
+  }
+
+  // Phone Semana: the "A seguir" card.
+  function cartaoSeguir(feed, now) {
+    var s = aSeguir(feed, now);
+    if (!s) return '';
+    var e = s.evento, pc = personClass(e.pessoa), nome = 'Família';
+    for (var i = 0; i < Core.PESSOAS.length; i++) if ('p-' + slug(Core.PESSOAS[i].nome) === pc) nome = Core.PESSOAS[i].nome;
+    return '<div class="sig ' + pc + '"><div class="sig-k">A seguir</div><div class="sig-t">' + escape(e.titulo) +
+      '</div><div class="sig-w"><b>' + s.hora + '</b> · ' + s.quando + (e.local ? ' · ' + escape(e.local) : '') +
+      ' · ' + escape(nome) + '</div></div>';
   }
 
   function cartoes(evs, k, now, vazioTexto) {
@@ -569,7 +645,7 @@ var Ecra = Ecra || {};
 
   // Semana: agenda of the 7 days from today.
   function telA(feed, now) {
-    var idx = indice(eventos(feed)), html = '';
+    var idx = indice(eventos(feed)), html = cartaoSeguir(feed, now);
     for (var n = 0; n < 7; n++) {
       var d = addDays(now, n), k = dayKey(d);
       html += cabecaDia(d, now) + cartoes(onDay(idx.de(k), k), k, now, 'Livre');
@@ -653,6 +729,7 @@ var Ecra = Ecra || {};
   Ecra.renderB = renderB;
   Ecra.renderC = renderC;
   Ecra.alertas = alertas;
+  Ecra.aSeguir = aSeguir;
   Ecra.escape = escape;
   Ecra.telA = telA;
   Ecra.telM = telM;

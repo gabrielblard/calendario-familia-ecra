@@ -278,6 +278,8 @@ var App = App || {};
     var vista = s.vista;
     var cache = readCache(win);
     var ok = false;
+    // Until the first feed answer (or a real failure) the page says "A carregar…", not "Sem ligação".
+    var respondido = false;
     var invalido = !s.chave;
     var seq = 0, applied = 0;
     // Mês: month offset (memory only), reset when leaving the view or when the date changes.
@@ -308,10 +310,11 @@ var App = App || {};
       if (diaVisto !== null && diaVisto !== t.toDateString()) { mes = 0; diaSel = null; }
       diaVisto = t.toDateString();
       var foco = doc.activeElement && doc.activeElement.id;
-      el('vista').innerHTML = renderers[vista](cache ? cache.feed : null, t);
+      if (!cache && !respondido) el('vista').innerHTML = '<div class="msg carregar">A carregar…</div>';
+      else el('vista').innerHTML = renderers[vista](cache ? cache.feed : null, t);
       medir();
       if (foco && /^m-/.test(foco)) focarMes([foco, 'm-hoje', 'm-prev', 'm-next']);
-      el('estado').innerHTML = Ecra.escape(statusLine(cache ? new win.Date(cache.time) : null, ok, t));
+      el('estado').innerHTML = respondido ? Ecra.escape(statusLine(cache ? new win.Date(cache.time) : null, ok, t)) : '';
       for (var i = 0; i < VISTAS.length; i++) {
         var b = el('b-' + VISTAS[i]), on = VISTAS[i] === vista;
         b.className = on ? 'on' : '';
@@ -370,12 +373,13 @@ var App = App || {};
     function refresh() {
       if (invalido) return;
       var url = (win.CONFIG && win.CONFIG.FEED_URL) || '';
-      if (!url) { ok = false; render(); return; }
+      if (!url) { ok = false; respondido = true; render(); return; }
       var mine = ++seq;
       request(win, url + (url.indexOf('?') < 0 ? '?' : '&') + 'chave=' + encodeURIComponent(s.chave),
         function (text) {
           if (mine < applied) return;
           applied = mine;
+          respondido = true;
           var r = text === null ? { estado: 'offline' } : parse(text);
           if (r.estado === 'ok') {
             cache = { feed: r.feed, time: now().getTime() };
@@ -458,6 +462,11 @@ var App = App || {};
     if (win.addEventListener) {
       win.addEventListener('resize', redimensionar);
       win.addEventListener('orientationchange', redimensionar);
+    }
+    // The web font (Figtree) arrives after the first measuring: measure again with it.
+    var fontes = doc.fonts;
+    if (fontes && fontes.addEventListener) {
+      fontes.addEventListener('loadingdone', function () { medir(); });
     }
 
     render();
