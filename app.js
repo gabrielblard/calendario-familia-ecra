@@ -72,7 +72,7 @@ var App = App || {};
 
   // Pure decision: itens [{prio, grupo}] in display order (all visible at first), base = "+N"
   // already counted by the renderer, cabe(estado) -> true when that state fits. Hides from the end,
-  // never a priority item while a non-priority one is visible — unless cronologico: then strictly
+  // routine ({rot}) items before ordinary ones, never a priority item while a non-priority one is visible — unless cronologico: then strictly
   // from the end (a later day never stays while an earlier one is cut). estado = {visivel: bool[],
   // grupos: bool[] (group has a visible item), resto}. At most itens.length + 1 calls to cabe.
   function fitPlan(itens, base, cabe, cronologico) {
@@ -91,6 +91,7 @@ var App = App || {};
     for (var passo = 0; passo <= n; passo++) {
       if (cabe(estado())) break;
       var alvo = -1;
+      if (!cronologico) for (i = n - 1; i >= 0 && alvo < 0; i--) if (visivel[i] && itens[i].rot && !itens[i].prio) alvo = i;
       if (!cronologico) for (i = n - 1; i >= 0 && alvo < 0; i--) if (visivel[i] && !itens[i].prio) alvo = i;
       for (i = n - 1; i >= 0 && alvo < 0; i--) if (visivel[i]) alvo = i;
       if (alvo < 0) break;
@@ -120,7 +121,7 @@ var App = App || {};
         for (var j = 0; j < grupos.length; j++) if (grupos[j] === p) g = j;
         p = p.parentNode;
       }
-      itens.push({ prio: temClasse(els[i], 'big') || temClasse(els[i], 'prio'), grupo: g < 0 ? 0 : g });
+      itens.push({ prio: temClasse(els[i], 'big') || temClasse(els[i], 'prio'), rot: temClasse(els[i], 'rot'), grupo: g < 0 ? 0 : g });
     }
     function aplicar(e) {
       for (var a = 0; a < els.length; a++) els[a].style.display = e.visivel[a] ? '' : 'none';

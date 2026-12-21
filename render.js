@@ -100,7 +100,8 @@ var Ecra = Ecra || {};
     return { de: function (k) { return Object.prototype.hasOwnProperty.call(map, k) ? map[k] : []; } };
   }
 
-  // Events covering day k: all-day (and ones carried over from earlier days) first, then by time.
+  // Events covering day k: all-day (and ones carried over from earlier days) first — teste/consulta,
+  // then ordinary, routine (escola) last — then the timed ones by time.
   function onDay(list, k) {
     var allDay = [], timed = [];
     for (var i = 0; i < list.length; i++) {
@@ -108,7 +109,16 @@ var Ecra = Ecra || {};
       if (!overlaps(e, k, k)) continue;
       if (e.diaInteiro || startDay(e) < k) allDay.push(e); else timed.push(e);
     }
-    return sorted(allDay).concat(sorted(timed));
+    return porNivel(sorted(allDay)).concat(sorted(timed));
+  }
+
+  // 0 teste/consulta, 1 ordinary, 2 routine (escola): what a cap keeps first.
+  function nivel(e) { return FLAGS.hasOwnProperty(e.tipo) ? 0 : e.tipo === 'escola' ? 2 : 1; }
+  // Stable: by nivel, order kept within each.
+  function porNivel(list) {
+    var out = [], n, i;
+    for (n = 0; n < 3; n++) for (i = 0; i < list.length; i++) if (nivel(list[i]) === n) out.push(list[i]);
+    return out;
   }
 
   function hora(e) {
@@ -135,20 +145,18 @@ var Ecra = Ecra || {};
   function flagOf(e) { return Object.prototype.hasOwnProperty.call(FLAGS, e.tipo) ? FLAGS[e.tipo] : ''; }
   function prioritario(e) { return !!flagOf(e); }
 
-  // Keep at most max items, never dropping a teste/consulta for a routine one; order kept.
-  // eOf maps an item to its FeedEvent. Returns {shown, resto}.
+  // Keep at most max items: teste/consulta first, then ordinary ones, routine (escola) last — each
+  // level in order; the shown items keep their order. eOf maps an item to its FeedEvent.
+  // Returns {shown, resto}.
   function cap(items, max, eOf) {
     if (items.length <= max) return { shown: items, resto: 0 };
-    var nPri = 0, i;
-    for (i = 0; i < items.length; i++) if (prioritario(eOf(items[i]))) nPri++;
-    var livres = Math.max(0, max - nPri), pri = 0, outros = 0, shown = [];
-    for (i = 0; i < items.length; i++) {
-      if (prioritario(eOf(items[i]))) {
-        if (pri < max) { shown.push(items[i]); pri++; }
-      } else if (outros < livres) {
-        shown.push(items[i]); outros++;
+    var fica = [], livres = max, n, i, shown = [];
+    for (n = 0; n < 3; n++) {
+      for (i = 0; i < items.length; i++) {
+        if (livres > 0 && nivel(eOf(items[i])) === n) { fica[i] = true; livres--; }
       }
     }
+    for (i = 0; i < items.length; i++) if (fica[i]) shown.push(items[i]);
     return { shown: shown, resto: items.length - shown.length };
   }
   function proprio(e) { return e; }
@@ -443,7 +451,7 @@ var Ecra = Ecra || {};
       var e = list[i];
       if (overlaps(e, k, k) && (!isTimed(e) || longo(e) || startDay(e) < k)) out.push(e);
     }
-    return sorted(out);
+    return porNivel(sorted(out));
   }
 
   // Hour range of the grid: whole hours from the earliest start to the latest end + 1 h (and past
@@ -500,7 +508,9 @@ var Ecra = Ecra || {};
       var tp = tempoHtml(tempo.de(dia.k));
       // with a forecast: label | forecast (the page drops min°, then %, then all of it if needed)
       hd += '<div class="dh' + cls + '">' + (tp ? '<span class="dh-l">' + rotulo + '</span>' + tp : rotulo) + '</div>';
-      var c = cap(diaInteiro(idx.de(dia.k), dia.k), MAX_DIA_INTEIRO, proprio);
+      // up to 3 items show; past 3, two and "+N" (so the row never needs more than ~3 lines)
+      var tudo = diaInteiro(idx.de(dia.k), dia.k);
+      var c = cap(tudo, tudo.length <= MAX_DIA_INTEIRO + 1 ? MAX_DIA_INTEIRO + 1 : MAX_DIA_INTEIRO, proprio);
       ad += '<div class="adc' + cls + '">';
       for (j = 0; j < c.shown.length; j++) {
         var e = c.shown[j];
@@ -801,11 +811,11 @@ var Ecra = Ecra || {};
       for (g = 0; g < 7; g++) {
         d = addDays(gm.seg, w * 7 + g);
         k = dayKey(d);
-        var evs = onDay(idx.de(k), k), pontos = '';
-        for (var i = 0; i < evs.length && i < 4; i++) {
-          pontos += i === 3 && evs.length > 4 ? '<i class="dmais">+</i>' :
-            '<i class="' + personClass(evs[i].pessoa) + (prioritario(evs[i]) ? ' prio' : '') + '"></i>';
+        var evs = onDay(idx.de(k), k), pontos = '', vis = cap(evs, evs.length > 4 ? 3 : 4, proprio).shown;
+        for (var i = 0; i < vis.length; i++) {
+          pontos += '<i class="' + personClass(vis[i].pessoa) + (prioritario(vis[i]) ? ' prio' : '') + '"></i>';
         }
+        if (evs.length > 4) pontos += '<i class="dmais">+</i>';
         html += '<button type="button" class="tcel' + (gm.mes >= 0 && d.getMonth() !== gm.mes ? ' fora' : '') +
           (k < hoje ? ' past' : k === hoje ? ' today' : '') + (k === sel ? ' sel' : '') + tom(evs) + '" data-dia="' + k + '"><b>' +
           d.getDate() + '</b><span class="dots">' + pontos + '</span></button>';
