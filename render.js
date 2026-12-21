@@ -305,6 +305,30 @@ var Ecra = Ecra || {};
     }
   }
 
+  // The tone of a day: the person of its all-day events (all-day, or timed lasting 24 h or more;
+  // not the school routine). evs = the events covering the day, in display order. One person →
+  // that person; several → Família when one is Família, else the first. Core name or null.
+  function tomDoDia(evs) {
+    var primeiro = null;
+    for (var i = 0; evs && i < evs.length; i++) {
+      var e = evs[i];
+      if (!e || e.tipo === 'escola' || (isTimed(e) && !longo(e))) continue;
+      var nome = nomePessoa(e.pessoa);
+      if (nome === 'Família') return nome;
+      if (primeiro === null) primeiro = nome;
+    }
+    return primeiro;
+  }
+  function nomePessoa(p) {
+    for (var i = 0; i < Core.PESSOAS.length; i++) if (Core.PESSOAS[i].nome === p) return p;
+    return 'Família';
+  }
+  // ' tom-<pessoa>' for the day's events, or ''.
+  function tom(evs) {
+    var p = tomDoDia(evs);
+    return p ? ' tom-' + slug(p) : '';
+  }
+
   function pct(n, span) { return Math.round(n / span * 100000) / 1000 + '%'; }
   function hhmm(min) { return pad(Math.floor(min / 60)) + ':' + pad(min % 60); }
 
@@ -372,11 +396,11 @@ var Ecra = Ecra || {};
     }
     corpo += '</div>';
     for (i = 0; i < 7; i++) {
-      var dia = dias[i], cls = i === 0 ? ' today' : '';
+      var dia = dias[i], cls = (i === 0 ? ' today' : '') + tom(onDay(idx.de(dia.k), dia.k));
       hd += '<div class="dh' + cls + '"><b>' + dia.d.getDate() + '</b> ' +
         (i === 0 ? 'Hoje' : i === 1 ? 'Amanhã' : DIAS_CURTOS[dia.d.getDay()]) + '</div>';
       var c = cap(diaInteiro(idx.de(dia.k), dia.k), MAX_DIA_INTEIRO, proprio);
-      ad += '<div class="adc">';
+      ad += '<div class="adc' + cls + '">';
       for (j = 0; j < c.shown.length; j++) {
         var e = c.shown[j];
         ad += '<div class="ad ' + personClass(e.pessoa) + rot(e) + '">' + flagHtml(e) + escape(e.titulo) + '</div>';
@@ -453,7 +477,7 @@ var Ecra = Ecra || {};
         var d = addDays(seg, w * 7 + g), k = dayKey(d), evs = onDay(idx.de(k), k);
         var c = evs.length > MAX_MES ? cap(evs, MAX_MES - 1, proprio) : { shown: evs, resto: 0 };
         html += '<div class="cell' + (mes >= 0 && d.getMonth() !== mes ? ' fora' : '') +
-          (k < hoje ? ' past' : k === hoje ? ' today' : '') + (evs.length ? ' fit' : '') +
+          (k < hoje ? ' past' : k === hoje ? ' today' : '') + (evs.length ? ' fit' : '') + tom(evs) +
           '"><div class="n"><b>' +
           d.getDate() + '</b>' + (d.getDate() === 1 ? ' ' + MESES_CURTOS[d.getMonth()] : '') + '</div>';
         for (var i = 0; i < c.shown.length; i++) {
@@ -634,11 +658,11 @@ var Ecra = Ecra || {};
 
   // "Hoje <small>quarta 11</small>", "Amanhã <small>quinta 12</small>", else "Sex 13" (+ month);
   // comSemana adds the weekday name to other days too ("Sex 13 <small>sexta</small>").
-  function cabecaDia(d, now, comSemana) {
+  function cabecaDia(d, now, comSemana, tons) {
     var r = rotuloDia(d, now), extra = '';
     if (r === 'Hoje' || r === 'Amanhã') extra = DIAS[d.getDay()] + ' ' + d.getDate();
     else if (comSemana) extra = DIAS[d.getDay()];
-    return '<h3 class="tdh">' + r + (extra ? ' <small>' + extra + '</small>' : '') + '</h3>';
+    return '<h3 class="tdh' + (tons || '') + '">' + r + (extra ? ' <small>' + extra + '</small>' : '') + '</h3>';
   }
 
   function telVista(nome, now, corpo) {
@@ -652,7 +676,8 @@ var Ecra = Ecra || {};
     var idx = indice(eventos(feed)), html = cartaoSeguir(feed, now);
     for (var n = 0; n < 7; n++) {
       var d = addDays(now, n), k = dayKey(d);
-      html += cabecaDia(d, now) + cartoes(onDay(idx.de(k), k), k, now, 'Livre');
+      var evs = onDay(idx.de(k), k);
+      html += cabecaDia(d, now, false, tom(evs)) + cartoes(evs, k, now, 'Livre');
     }
     return telVista('a', now, html);
   }
@@ -680,7 +705,7 @@ var Ecra = Ecra || {};
             '<i class="' + personClass(evs[i].pessoa) + (prioritario(evs[i]) ? ' prio' : '') + '"></i>';
         }
         html += '<button type="button" class="tcel' + (gm.mes >= 0 && d.getMonth() !== gm.mes ? ' fora' : '') +
-          (k < hoje ? ' past' : k === hoje ? ' today' : '') + (k === sel ? ' sel' : '') + '" data-dia="' + k + '"><b>' +
+          (k < hoje ? ' past' : k === hoje ? ' today' : '') + (k === sel ? ' sel' : '') + tom(evs) + '" data-dia="' + k + '"><b>' +
           d.getDate() + '</b><span class="dots">' + pontos + '</span></button>';
       }
       html += '</div>';
@@ -734,6 +759,7 @@ var Ecra = Ecra || {};
   Ecra.renderC = renderC;
   Ecra.alertas = alertas;
   Ecra.aSeguir = aSeguir;
+  Ecra.tomDoDia = tomDoDia;
   Ecra.escape = escape;
   Ecra.telA = telA;
   Ecra.telM = telM;
