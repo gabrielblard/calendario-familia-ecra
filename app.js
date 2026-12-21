@@ -373,6 +373,8 @@ var App = App || {};
     var seq = 0, applied = 0;
     // Mês: month offset (memory only), reset when leaving the view or when the date changes.
     var mes = 0, diaVisto = null;
+    // Semana: week offset (memory only), same resets as the month.
+    var sem = 0;
     // Phone: selected day in Mês (reset with the month) and selected person in Pessoas (session).
     var diaSel = null, pessoaSel = null, modoVisto = 'tv';
     // Semana's measured minimum block height (share of the grid) and a re-render guard.
@@ -395,16 +397,17 @@ var App = App || {};
       modoVisto = modoAgora();
       var tel = modoVisto === 'telemovel';
       if (doc.body) doc.body.className = tel ? 'telemovel' : '';
-      var renderers = tel ? { A: Ecra.telA, M: telMes, B: Ecra.telB, C: telPessoas } :
+      var renderers = tel ? { A: telSemana, M: telMes, B: Ecra.telB, C: telPessoas } :
         { A: semana, M: renderMes, B: Ecra.renderB, C: Ecra.renderC };
       var t = now();
-      if (diaVisto !== null && diaVisto !== t.toDateString()) { mes = 0; diaSel = null; }
+      if (diaVisto !== null && diaVisto !== t.toDateString()) { mes = 0; sem = 0; diaSel = null; }
       diaVisto = t.toDateString();
       var foco = doc.activeElement && doc.activeElement.id;
       if (!cache && !respondido) el('vista').innerHTML = '<div class="msg carregar">A carregar…</div>';
       else el('vista').innerHTML = renderers[vista](cache ? cache.feed : null, t);
       medir();
       if (foco && /^m-/.test(foco)) focarMes([foco, 'm-hoje', 'm-prev', 'm-next']);
+      if (foco && /^s-/.test(foco)) focarMes([foco, 's-hoje', 's-prev', 's-next']);
       el('estado').innerHTML = respondido ? Ecra.escape(statusLine(cache ? new win.Date(cache.time) : null, ok, t)) : '';
       for (var i = 0; i < VISTAS.length; i++) {
         var b = el('b-' + VISTAS[i]), on = VISTAS[i] === vista;
@@ -413,7 +416,8 @@ var App = App || {};
       }
     }
 
-    function semana(feed, t) { return Ecra.renderA(feed, t, minimoA); }
+    function semana(feed, t) { return Ecra.renderA(feed, t, minimoA, sem); }
+    function telSemana(feed, t) { return Ecra.telA(feed, t, sem); }
     function renderMes(feed, t) { return Ecra.renderM(feed, t, mes); }
     function telMes(feed, t) { return Ecra.telM(feed, t, mes, diaSel); }
     function telPessoas(feed, t) { return Ecra.telC(feed, t, pessoaSel); }
@@ -435,8 +439,20 @@ var App = App || {};
       render();
     }
 
+    function mudarSemana(n) {
+      var lim = Ecra.LIMITES_SEMANA;
+      n = Math.max(lim.min, Math.min(lim.max, n));
+      if (n === sem) return;
+      sem = n;
+      render();
+    }
+
+    // The month (m-…) and week (s-…) controls.
     function controloMes(id) {
-      if (id === 'm-prev') mudarMes(mes - 1);
+      if (id === 's-prev') mudarSemana(sem - 1);
+      else if (id === 's-next') mudarSemana(sem + 1);
+      else if (id === 's-hoje') mudarSemana(0);
+      else if (id === 'm-prev') mudarMes(mes - 1);
       else if (id === 'm-next') mudarMes(mes + 1);
       else if (id === 'm-hoje') mudarMes(0);
     }
@@ -475,6 +491,7 @@ var App = App || {};
 
     function select(v) {
       if (v !== 'M') { mes = 0; diaSel = null; }
+      if (v !== 'A') sem = 0;
       vista = v;
       storeSet(win, KEY_VISTA, v);
       render();
@@ -517,12 +534,12 @@ var App = App || {};
     }
     for (var i = 0; i < VISTAS.length; i++) wire(VISTAS[i]);
 
-    // Clicks inside the view: the month controls (#m-prev, #m-hoje, #m-next).
+    // Clicks inside the view: the month / week controls (#m-… / #s-… prev, hoje, next).
     el('vista').onclick = function (e) {
       e = e || win.event;
       var t = e && (e.target || e.srcElement);
       for (; t && t !== el('vista'); t = t.parentNode) {
-        if (t.id && /^m-/.test(t.id)) { if (!t.disabled) controloMes(t.id); return; }
+        if (t.id && /^[ms]-/.test(t.id)) { if (!t.disabled) controloMes(t.id); return; }
         var dia = t.getAttribute ? t.getAttribute('data-dia') : null;
         if (dia) { diaSel = dia; render(); return; }
         var pessoa = t.getAttribute ? t.getAttribute('data-pessoa') : null;
@@ -540,16 +557,17 @@ var App = App || {};
       if (invalido) return;
       var k = e.key, c = e.keyCode;
       var a = doc.activeElement, enter = k === 'Enter' || c === 13 || c === 23;
-      if (enter && a && a.id && /^m-/.test(a.id)) {
+      if (enter && a && a.id && /^[ms]-/.test(a.id)) {
         e.preventDefault();
         if (!a.disabled) controloMes(a.id);
         return;
       }
-      // Mês: Down / Up = next / previous month (and the page must not scroll).
+      // Mês / Semana: Down / Up = next / previous month / week (and the page must not scroll).
       var dm = k === 'ArrowDown' || k === 'Down' || c === 40 ? 1 : k === 'ArrowUp' || k === 'Up' || c === 38 ? -1 : 0;
-      if (dm && vista === 'M' && modoVisto === 'tv') {
+      if (dm && (vista === 'M' || vista === 'A') && modoVisto === 'tv') {
         e.preventDefault();
-        mudarMes(mes + dm);
+        if (vista === 'M') mudarMes(mes + dm);
+        else mudarSemana(sem + dm);
         return;
       }
       var delta = k === 'ArrowLeft' || k === 'Left' || c === 37 ? -1 : k === 'ArrowRight' || k === 'Right' || c === 39 ? 1 : 0;

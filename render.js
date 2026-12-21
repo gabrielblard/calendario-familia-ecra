@@ -16,6 +16,8 @@ var Ecra = Ecra || {};
   // M: month offsets the view can show (0 = the 5 weeks from this Monday). The feed covers about
   // today−70 … today+400 days.
   var LIMITES_MES = { min: -2, max: 12 };
+  // Semana week offsets (the feed covers today−70 … today+400 days).
+  var LIMITES_SEMANA = { min: -8, max: 52 };
   // The day index files an event under at most this many days.
   var MAX_DIAS_EVENTO = 800;
   // A time grid: default hours, minimum drawn duration, default duration, overlap lanes.
@@ -536,7 +538,7 @@ var Ecra = Ecra || {};
   }
 
   var MAX_ROTINA = 2;
-  function areaDiaInteiro(idx, dias) {
+  function areaDiaInteiro(idx, dias, hoje) {
     var spans = spansSemana(idx, dias), barras = [], rotinas = [], i, h = '';
     for (i = 0; i < spans.length; i++) (spans[i].e.tipo === 'escola' ? rotinas : barras).push(spans[i]);
     if (!spans.length) return '';
@@ -544,7 +546,8 @@ var Ecra = Ecra || {};
     var bordas = function (x) { return (x.antes ? ' ad-a' : '') + (x.depois ? ' ad-d' : ''); };
     for (i = 0; i < pb.linhas.length; i++) {
       h += linhaAd(pb.linhas[i], function (x) {
-        return '<div class="ad ' + personClass(x.e.pessoa) + (prioritario(x.e) ? ' prio' : '') + bordas(x) + '">' +
+        return '<div class="ad ' + personClass(x.e.pessoa) + (prioritario(x.e) ? ' prio' : '') + bordas(x) +
+          (hoje && dias[x.ate].k < hoje ? ' past' : '') + '">' +
           flagHtml(x.e) + escape(x.e.titulo) + '</div>';
       });
     }
@@ -583,8 +586,10 @@ var Ecra = Ecra || {};
     return { h0: h0, h1: h1 };
   }
 
-  function renderA(feed, now, fracao) {
+  // offset: 0 = 7 days from today; +n / −n = a calendar week (see semanaDe).
+  function renderA(feed, now, fracao, offset) {
     var idx = indice(eventos(feed)), tempo = indiceTempo(feed), hoje = dayKey(now), dias, i, j, k, h0 = H_INI, h1 = H_FIM, span, minimo;
+    var sw = semanaDe(now, offset), amanha = dayKey(addDays(now, 1));
     fracao = typeof fracao === 'number' && isFinite(fracao) && fracao > 0 ? Math.min(0.4, Math.max(0.03, fracao)) : MINIMO;
     var alto = Math.max(ALTO, fracao * 1.5);
     // The minimum height is a share of the hour span, and the range covers the drawn blocks:
@@ -594,15 +599,15 @@ var Ecra = Ecra || {};
       minimo = Math.ceil(span * fracao);
       dias = [];
       for (i = 0; i < 7; i++) {
-        k = dayKey(addDays(now, i));
-        dias.push({ d: addDays(now, i), k: k, bl: blocosDia(idx.de(k), k, minimo) });
+        k = dayKey(addDays(sw.ini, i));
+        dias.push({ d: addDays(sw.ini, i), k: k, bl: blocosDia(idx.de(k), k, minimo) });
       }
       var f = faixa(dias);
       if (f.h0 === h0 && f.h1 === h1) break;
       h0 = f.h0; h1 = f.h1;
     }
 
-    var hd = '<div class="g-hd"><div class="gut"></div>', ad = areaDiaInteiro(idx, dias);
+    var hd = '<div class="g-hd"><div class="gut"></div>', ad = areaDiaInteiro(idx, dias, hoje);
     // .sonda: an invisible two-line block the page measures to set the minimum (App.minimoBloco).
     var corpo = '<div class="g-body"><div class="sonda" aria-hidden="true"><b>Ag</b><br><b>Ag</b></div><div class="gut">', linhas = '';
     for (j = h0; j <= h1; j++) {
@@ -617,16 +622,17 @@ var Ecra = Ecra || {};
     }
     for (i = 0; i < 7; i++) {
       // the day's tone washes the header cell only
-      var dia = dias[i], cls = i === 0 ? ' today' : '';
+      var dia = dias[i], cls = dia.k === hoje ? ' today' : dia.k < hoje ? ' past' : '';
+      var deixa = dia.k === hoje ? 'Hoje' : dia.k === amanha ? 'Amanhã' : '';
       // the forecast on its own line under the label, on every day when any of the 7 has one
       // number + weekday on every day; "· Hoje"/"· Amanhã" an optional cue (.opc) the page drops first
       hd += '<div class="dh' + cls + tom(onDay(idx.de(dia.k), dia.k)) + '"><b>' + dia.d.getDate() + '</b> ' + DIAS_CURTOS[dia.d.getDay()] +
-        (i < 2 ? '<span class="opc"> · ' + (i === 0 ? 'Hoje' : 'Amanhã') + '</span>' : '') +
+        (deixa ? '<span class="opc"> · ' + deixa + '</span>' : '') +
         (comTempo ? '<div class="dh-tp">' + tps[i] + '</div>' : '') + '</div>';
       corpo += '<div class="dc' + cls + '">' + linhas;
       lanes(dia.bl, minimo / 2);
       for (j = 0; j < dia.bl.length; j++) {
-        var x = dia.bl[j], passado = dia.k === hoje && x.b <= now.getHours() * 60 + now.getMinutes();
+        var x = dia.bl[j], passado = dia.k < hoje || (dia.k === hoje && x.b <= now.getHours() * 60 + now.getMinutes());
         // Title first, start time after it; the flag only where it has its own line.
         corpo += '<div class="blk ' + personClass(x.e.pessoa) + (prioritario(x.e) ? ' prio' : '') + rot(x.e) +
           (passado ? ' past' : '') + ' cl" style="top:' +
@@ -637,12 +643,49 @@ var Ecra = Ecra || {};
           (x.e.local ? ' · ' + escape(x.e.local) : '') + '</span></div>';
       }
       var agora = now.getHours() * 60 + now.getMinutes();
-      if (i === 0 && agora >= h0 * 60 && agora <= h1 * 60) {
+      if (dia.k === hoje && agora >= h0 * 60 && agora <= h1 * 60) {
         corpo += '<div class="nowl" style="top:' + pct(agora - h0 * 60, span) + '"></div>';
       }
       corpo += '</div>';
     }
-    return vista('a', now, '<div class="grid">' + hd + '</div>' + ad + corpo + '</div></div>', linhaSeguir(feed, now));
+    // the row under the header: "A seguir" (offset 0) or the period title, then ‹ Hoje ›
+    var esq = sw.o === 0 ? linhaSeguir(feed, now) : '';
+    var linha = '<div class="sr">' + (esq || '<div class="sr-t">' + sw.titulo + '</div>') + controlosSemana(sw) + '</div>';
+    return vista('a', now, '<div class="grid">' + hd + '</div>' + ad + corpo + '</div></div>', linha);
+  }
+
+  function semanaOffset(o) {
+    o = Math.round(+o);
+    if (!isFinite(o)) return 0;
+    return Math.max(LIMITES_SEMANA.min, Math.min(LIMITES_SEMANA.max, o));
+  }
+
+  // The 7 days of a Semana offset: {o, ini (first day), titulo}. 0: from today (titulo ''); +n: the
+  // Monday→Sunday week n weeks on from the Monday after today; −n: −1 is the week (Mon→Sun) that
+  // holds yesterday, −2 the one before …
+  function semanaDe(now, offset) {
+    var o = semanaOffset(offset), dow = (now.getDay() + 6) % 7, ini;
+    if (o === 0) return { o: 0, ini: now, titulo: '' };
+    if (o > 0) ini = addDays(now, 7 - dow + 7 * (o - 1));
+    else {
+      var ontem = addDays(now, -1);
+      ini = addDays(ontem, -((ontem.getDay() + 6) % 7) + 7 * (o + 1));
+    }
+    return { o: o, ini: ini, titulo: tituloSemana(ini, now) };
+  }
+
+  // "16 – 22 nov", "30 nov – 6 dez"; a year only on a date outside the current one
+  // ("28 dez – 3 jan 2027").
+  function tituloSemana(a, now) {
+    var b = addDays(a, 6), ano = now.getFullYear();
+    var ya = a.getFullYear() !== ano ? ' ' + a.getFullYear() : '', yb = b.getFullYear() !== ano ? ' ' + b.getFullYear() : '';
+    if (a.getMonth() === b.getMonth() && ya === yb) return a.getDate() + ' – ' + b.getDate() + ' ' + MESES_CURTOS[b.getMonth()] + yb;
+    return a.getDate() + ' ' + MESES_CURTOS[a.getMonth()] + ya + ' – ' + b.getDate() + ' ' + MESES_CURTOS[b.getMonth()] + yb;
+  }
+
+  function controlosSemana(sw) {
+    return '<div class="mt-b">' + controlo('s-prev', '\u2039', sw.o <= LIMITES_SEMANA.min) + controlo('s-hoje', 'Hoje', sw.o === 0) +
+      controlo('s-next', '\u203a', sw.o >= LIMITES_SEMANA.max) + '</div>';
   }
 
   function mesOffset(o) {
@@ -892,13 +935,18 @@ var Ecra = Ecra || {};
       now.getDate() + ' de ' + MESES[now.getMonth()] + '</span>' + (tp || '') + '</div>' + legenda() + '</div>' + corpo + '</div>';
   }
 
-  // Semana: agenda of the 7 days from today.
-  function telA(feed, now) {
-    var idx = indice(eventos(feed)), tempo = indiceTempo(feed), html = cartaoSeguir(feed, now);
+  // Semana: agenda of the 7 days from today (offset 0), or of a calendar week (see semanaDe) with
+  // full dates in its headings and no "A seguir" card.
+  function telA(feed, now, offset) {
+    var idx = indice(eventos(feed)), tempo = indiceTempo(feed), sw = semanaDe(now, offset);
+    var html = '<div class="mt"><div class="mt-n">' + (sw.o === 0 ? 'Próximos 7 dias' : sw.titulo) + '</div>' +
+      controlosSemana(sw) + '</div>' + (sw.o === 0 ? cartaoSeguir(feed, now) : '');
     for (var n = 0; n < 7; n++) {
-      var d = addDays(now, n), k = dayKey(d);
-      var evs = onDay(idx.de(k), k);
-      html += cabecaDia(d, now, false, tom(evs), tempoHtml(tempo.de(k))) + cartoes(evs, k, now, 'Livre');
+      var d = addDays(sw.ini, n), k = dayKey(d);
+      var evs = onDay(idx.de(k), k), r = rotuloDia(d, now), tp = tempoHtml(tempo.de(k));
+      html += (sw.o === 0 || r === 'Hoje' || r === 'Amanhã' ? cabecaDia(d, now, false, tom(evs), tp) :
+        '<h3 class="tdh' + tom(evs) + '">' + tp + DIAS_CURTOS[d.getDay()] + ', ' + d.getDate() + ' de ' + MESES[d.getMonth()] +
+        (d.getFullYear() !== now.getFullYear() ? ' de ' + d.getFullYear() : '') + '</h3>') + cartoes(evs, k, now, 'Livre');
     }
     return telVista('a', now, html, tempoHtml(tempo.de(dayKey(now))));
   }
@@ -974,6 +1022,7 @@ var Ecra = Ecra || {};
   }
 
   Ecra.LIMITES_MES = LIMITES_MES;
+  Ecra.LIMITES_SEMANA = LIMITES_SEMANA;
   Ecra.renderA = renderA;
   Ecra.renderM = renderM;
   Ecra.renderB = renderB;

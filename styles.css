@@ -81,6 +81,17 @@ html, body {
   margin: 0 0.45em 0 0.55em; vertical-align: 0.05em; background: #8a92a0;
 }
 
+/* Semana: the row under the header = "A seguir" (or the week's dates) + ‹ Hoje › */
+.sr {
+  display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center;
+  margin: -0.4em 0 0.35em;
+}
+.sr .seg { -webkit-flex: 1 1 0; flex: 1 1 0; min-width: 0; margin: 0; }
+.sr-t {
+  -webkit-flex: 1 1 0; flex: 1 1 0; min-width: 0;
+  font-size: 1.2em; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
 /* event card (B, C): tinted fill, solid person bar, title in a light tint of the person colour */
 .ev {
   border-left: 0.28em solid #8a92a0;
@@ -191,6 +202,9 @@ html, body {
 .blk .h { display: block; font-size: 0.8em; font-weight: 400; opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .blk b { font-weight: 600; }
 .blk.past { opacity: 0.4; }
+/* Semana on another week: past days dimmed like Mês (labels, all-day bars, blocks) */
+.dh.past > b, .dh.past { color: #5d6470; }
+.ad.past { opacity: 0.4; }
 .blk .flag, .ad .flag {
   float: none; display: inline-block; vertical-align: 0.15em;
   margin: 0 0.4em 0 0;
@@ -225,7 +239,7 @@ html, body {
   height: 2.5em; min-width: 3em; padding: 0 1em; margin-left: 0.5em;
   vertical-align: middle; cursor: pointer;
 }
-#m-prev, #m-next { font-size: 1.6em; height: 1.5625em; min-width: 1.5625em; line-height: 1; padding: 0 0.3em; font-weight: 400; }
+#m-prev, #m-next, #s-prev, #s-next { font-size: 1.6em; height: 1.5625em; min-width: 1.5625em; line-height: 1; padding: 0 0.3em; font-weight: 400; }
 .mb:focus { outline: 0.15em solid #e8ebf0; outline-offset: 0.15em; }
 .mb[disabled] { opacity: 0.3; cursor: default; }
 .mh {
